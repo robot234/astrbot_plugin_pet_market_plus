@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _load_main_module():

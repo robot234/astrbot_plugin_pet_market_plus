@@ -14,7 +14,7 @@ import unittest
 
 from test_group_profile_tombstone import _load_main_module
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class _DummyLockManager:
