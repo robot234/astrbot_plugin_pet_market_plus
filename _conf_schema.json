@@ -1,0 +1,713 @@
+{
+  "admin_uins": {
+    "type": "list",
+    "items": {
+      "type": "string"
+    },
+    "description": "管理员QQ号列表（请填写你的QQ号）",
+    "default": [],
+    "hint": "拥有特殊权限的QQ号，请自行配置"
+  },
+  "idle_max_hours": {"type": "int", "description": "挂机收益最大累计时间（小时）", "default": 72, "hint": "默认最多补领 3 天"},
+  "idle_min_hours": {"type": "int", "description": "两次挂机结算的最短间隔（小时）", "default": 20, "hint": "与每日签到节奏一致"},
+  "idle_base_daily_income": {"type": "int", "description": "每日基础挂机收入", "default": 300, "hint": "不含宠物与职业加成"},
+  "idle_per_pet_daily_income": {"type": "int", "description": "每只宠物每日增加的挂机收入", "default": 120, "hint": "受宠物容量和挂机倍率上限约束"},
+  "idle_income_multiplier_cap": {"type": "float", "description": "挂机总收益倍率上限", "default": 2.0, "hint": "房产、职业、社团等组合后最高为基础收益的两倍"},
+  "career_exp_base_idle": {"type": "int", "description": "每日挂机结算提供的基础职业经验", "default": 40, "hint": "按实际挂机时长比例结算"},
+  "career_enabled": {"type": "bool", "description": "是否开启职业/称号/技能点系统", "default": true, "hint": "关闭后不再累积职业经验"},
+  "daily_task_enabled": {"type": "bool", "description": "是否开启日常任务系统", "default": true, "hint": "每日随机 3 个任务，完成可获得金币与职业经验"},
+  "work_types_enabled": {"type": "bool", "description": "是否开启正经工作类型", "default": true, "hint": "打工可选择白领/程序员/外卖员等不同工作"},
+  "notify_pet_sold": {"type": "bool", "description": "宠物被购买时私聊通知原主人", "default": true, "hint": "需 Bot 有私聊权限"},
+  "notify_market_change": {"type": "bool", "description": "市场波动时加入待通知队列", "default": true, "hint": "用户可通过 /我的通知 查看"},
+  "notify_market_change_threshold": {"type": "float", "description": "市场波动通知阈值（0~1）", "default": 0.1, "hint": "例如 0.1 表示涨跌超 10% 时通知"},
+  "hospital_enabled": {"type": "bool", "description": "是否开启医院/疾病系统", "default": true, "hint": "关闭后无疾病与医院"},
+  "illegal_system_enabled": {"type": "bool", "description": "是否开启违禁品/黑市系统", "default": true, "hint": "关闭后违禁品黑市、使用、交易、销毁和相关犯罪入口不可用"},
+
+  "purchase_cooldown": {
+    "type": "int",
+    "description": "购买宠物冷却时间（秒）",
+    "default": 3600,
+    "hint": "例如：3600 表示 1 小时"
+  },
+  "pet_sale_min_price": {
+    "type": "int",
+    "description": "挂牌出售最低价格（金币）",
+    "default": 1,
+    "hint": "防止 0 元购/恶意上架"
+  },
+  "kidnap_success_rate": {
+    "type": "float",
+    "description": "诱拐宠物基础成功率（0~1）",
+    "default": 0.3,
+    "hint": "未挂牌时使用 /购买宠物 视为诱拐"
+  },
+  "kidnap_fail_fine_rate": {
+    "type": "float",
+    "description": "诱拐失败罚款倍率（按目标身价比例）",
+    "default": 0.5,
+    "hint": "例如 0.5 表示罚款=目标身价的 50%"
+  },
+  "kidnap_fail_min_fine": {
+    "type": "int",
+    "description": "诱拐失败最低罚款（金币）",
+    "default": 200,
+    "hint": "防止低身价罚款过低"
+  },
+  "kidnap_jail_hours": {
+    "type": "int",
+    "description": "诱拐失败选择坐牢的刑期（小时）",
+    "default": 1,
+    "hint": "默认 1 小时"
+  },
+  "work_cooldown": {
+    "type": "int",
+    "description": "打工冷却时间（秒）",
+    "default": 3600,
+    "hint": "例如：3600 表示 1 小时"
+  },
+  "fatigue_max": {
+    "type": "int",
+    "description": "疲劳值上限",
+    "default": 100,
+    "hint": "0~100 建议"
+  },
+  "fatigue_overwork_threshold": {
+    "type": "int",
+    "description": "过劳阈值（达到后优先累积主人疲劳）",
+    "default": 85,
+    "hint": "例如 85 表示宠物疲劳≥85时被视为过劳"
+  },
+  "fatigue_recover_per_hour": {
+    "type": "float",
+    "description": "自然恢复疲劳速度（每小时减少）",
+    "default": 5,
+    "hint": "自然休息恢复较慢"
+  },
+  "house_rest_minutes": {
+    "type": "int",
+    "description": "公寓休息默认时长（分钟）",
+    "default": 60,
+    "hint": "休息中不可操作"
+  },
+  "house_rest_fatigue_recover_per_hour": {
+    "type": "float",
+    "description": "公寓休息疲劳恢复速度（每小时减少）",
+    "default": 25,
+    "hint": "比自然恢复快得多"
+  },
+  "work_fatigue_gain_pet": {
+    "type": "int",
+    "description": "宠物打工每次增加疲劳",
+    "default": 12,
+    "hint": "宠物优先累积疲劳"
+  },
+  "work_fatigue_gain_owner": {
+    "type": "int",
+    "description": "主人打工/替宠物扛活每次增加疲劳",
+    "default": 10,
+    "hint": "无宠物或宠物过劳时增加主人疲劳"
+  },
+  "train_cooldown": {
+    "type": "int",
+    "description": "训练冷却时间（秒）",
+    "default": 86400,
+    "hint": "例如：86400 表示 1 天"
+  },
+  "train_success_rate": {
+    "type": "float",
+    "description": "训练基础成功率（0~1）",
+    "default": 0.7,
+    "hint": "例如：0.7 表示 70%，进化阶段会额外加成"
+  },
+  "train_cost_rate": {
+    "type": "float",
+    "description": "训练费用占宠物身价的比例",
+    "default": 0.1,
+    "hint": "例如：0.1 表示 10%"
+  },
+  "pet_per_house": {
+    "type": "int",
+    "description": "每套公寓可容纳的宠物数量",
+    "default": 5,
+    "hint": "例如：5 表示每套公寓最多 5 只宠物"
+  },
+  "house_price": {
+    "type": "int",
+    "description": "购买公寓价格（金币）",
+    "default": 20000,
+    "hint": "例如：20000 表示购买一套公寓需要 20000 金币"
+  },
+  "house_rent_price": {
+    "type": "int",
+    "description": "租房价格（金币）",
+    "default": 2000,
+    "hint": "例如：2000 表示租房一次需要 2000 金币"
+  },
+  "bank_initial_limit": {
+    "type": "int",
+    "description": "银行初始存储上限（金币）",
+    "default": 1000,
+    "hint": "例如：1000 表示 1000 金币"
+  },
+  "bank_interest_rate": {
+    "type": "float",
+    "description": "银行每小时利息率（复利）",
+    "default": 0.01,
+    "hint": "例如：0.01 表示 1%，采用复利计算"
+  },
+  "bank_max_interest_time": {
+    "type": "int",
+    "description": "银行最大计息时间（小时）",
+    "default": 24,
+    "hint": "例如：24 表示最多累计24小时利息"
+  },
+  "loan_interest_rate": {
+    "type": "float",
+    "description": "银行贷款每小时利息率（复利）",
+    "default": 0.05,
+    "hint": "例如：0.05 表示 5%，高利贷警告！"
+  },
+  "loan_limit_per_level": {
+    "type": "int",
+    "description": "每级信用等级提供的贷款额度",
+    "default": 5000,
+    "hint": "总额度 = 信用等级 * 此数值"
+  },
+  "loan_interest_max_multiplier": {
+    "type": "float",
+    "description": "强制清算倍率（当欠款达到 本金*(1+倍率) 时触发）",
+    "default": 1.0,
+    "hint": "1.0表示欠款翻倍（利息=本金）时触发强制抵押。设置为 0 则关闭自动抵押功能。"
+  },
+  "personal_loan_max_amount": {
+    "type": "int",
+    "description": "个人借贷单笔金额上限（金币）",
+    "default": 10000,
+    "hint": "例如：10000 表示单笔最多借 10000 金币"
+  },
+  "personal_loan_rate_min": {
+    "type": "float",
+    "description": "个人借贷利率下限（%）",
+    "default": 0.1,
+    "hint": "放贷人设置的利率下限，如 0.1 表示 0.1%"
+  },
+  "personal_loan_rate_max": {
+    "type": "float",
+    "description": "个人借贷利率上限（%）",
+    "default": 3.0,
+    "hint": "放贷人设置的利率上限，如 3 表示 3%"
+  },
+  "transfer_fee_rate": {
+    "type": "float",
+    "description": "转账手续费率（0~1）",
+    "default": 0.1,
+    "hint": "例如：0.1 表示 10%"
+  },
+  "transfer_min_amount": {
+    "type": "int",
+    "description": "最低转账金额（金币）",
+    "default": 100,
+    "hint": "例如：100 表示最低转账 100 金币"
+  },
+  "transfer_max_amount": {
+    "type": "int",
+    "description": "单笔转账金额上限（金币，0 表示不限制）",
+    "default": 100000,
+    "hint": "用于限制单笔大额转账，防止刷钱/洗钱"
+  },
+  "transfer_cooldown": {
+    "type": "int",
+    "description": "转账冷却时间（秒）",
+    "default": 1800,
+    "hint": "例如：1800 表示 30 分钟"
+  },
+  "rob_cooldown": {
+    "type": "int",
+    "description": "抢劫冷却时间（秒）",
+    "default": 3600,
+    "hint": "例如：3600 表示 1 小时"
+  },
+  "pk_cooldown": {
+    "type": "int",
+    "description": "PK 决斗冷却时间（秒）",
+    "default": 3600,
+    "hint": "例如：3600 表示 1 小时"
+  },
+  "release_cooldown": {
+    "type": "int",
+    "description": "放生宠物冷却时间（秒）",
+    "default": 3600,
+    "hint": "例如：3600 表示 1 小时"
+  },
+  "ransom_protection_hours": {
+    "type": "int",
+    "description": "赎身后保护时间（小时）",
+    "default": 24,
+    "hint": "例如：24 表示 24 小时内不能被购买"
+
+  },
+  "rob_jail_hours": {
+    "type": "int",
+    "description": "抢劫失败监禁时间（小时）",
+    "default": 24,
+    "hint": "默认24小时"
+  },
+  "work_tax_rate": {
+    "type": "float",
+    "description": "宠物打工上交主人的比例",
+    "default": 0.3,
+    "hint": "0.3 表示上交 30%，自己留 70%"
+  },
+  "escape_success_rate": {
+    "type": "float",
+    "description": "宠物逃跑成功率",
+    "default": 0.3,
+    "hint": "0.3 表示 30% 概率成功"
+  },
+  "lottery_3d_price": {"type": "int", "description": "3D彩票单注价格（金币）", "default": 100, "hint": ""},
+  "lottery_mark_six_price": {"type": "int", "description": "六合彩单注价格（金币）", "default": 300, "hint": ""},
+  "gem_stone_price": {"type": "int", "description": "赌石原石价格（金币）", "default": 500, "hint": ""},
+  "gem_stone_batch_max": {"type": "int", "description": "赌石单次最多开石数量", "default": 100, "hint": "/赌石 10 表示开10块原石"},
+  "hospital_disease_base_rate": {"type": "float", "description": "日常活动触发疾病基础概率（0~1）", "default": 0.01, "hint": "打工/训练等 1% 概率生病"},
+  "hospital_item_disease_mult": {"type": "float", "description": "使用道具触发疾病概率倍数", "default": 1.0, "hint": "1.0 为默认，2.0 为双倍"},
+  "antibiotic_drop_rate": {"type": "float", "description": "抗生素掉落概率（0~1）", "default": 0.005, "hint": "默认 0.5% 极低"},
+  "antibiotic_max_per_user": {"type": "int", "description": "每人最多持有抗生素数量", "default": 2, "hint": "限量管制"},
+  "injury_probability": {"type": "float", "description": "打工/PK 意外受伤概率（0~1）", "default": 0.01, "hint": "默认 1%"},
+  "injury_bill_uninsured": {"type": "int", "description": "无保险意外受伤账单（金币）", "default": 5000, "hint": "天价医疗"},
+  "injury_copay_insured": {"type": "int", "description": "有保险意外受伤 Copay（金币）", "default": 200, "hint": "保险生效时仅付此额"},
+
+  "market_low_price_threshold_ratio": {
+    "type": "float",
+    "description": "股票进入“低价区间”的价格阈值比例（相对发行价）",
+    "default": 0.4,
+    "hint": "默认 0.4，表示当前价低于发行价 40% 视为低价"
+  },
+  "market_extreme_low_price_threshold_ratio": {
+    "type": "float",
+    "description": "股票进入“极端低价区间”的价格阈值比例（相对发行价）",
+    "default": 0.2,
+    "hint": "默认 0.2，表示当前价低于发行价 20% 视为极端低价"
+  },
+  "market_suspend_trigger_count": {
+    "type": "int",
+    "description": "触发停牌的“长期低价”计数阈值",
+    "default": 20,
+    "hint": "默认 20，数值越小越容易停牌"
+  },
+  "market_delist_trigger_count": {
+    "type": "int",
+    "description": "触发退市的“极端长期低价”计数阈值",
+    "default": 50,
+    "hint": "默认 50，数值越小越容易退市"
+  },
+  "market_suspend_probability": {
+    "type": "float",
+    "description": "满足停牌条件时，每次价格刷新触发停牌的概率",
+    "default": 0.03,
+    "hint": "默认 0.03（3%），数值越大越容易停牌"
+  },
+  "market_delist_probability": {
+    "type": "float",
+    "description": "满足退市条件时，每次价格刷新触发退市的概率",
+    "default": 0.01,
+    "hint": "默认 0.01（1%），数值越大越容易退市"
+  },
+  "market_suspend_min_hours": {
+    "type": "int",
+    "description": "停牌持续时间最小值（小时）",
+    "default": 3,
+    "hint": "默认 3，小于 1 会被自动修正为 1"
+  },
+  "market_suspend_max_hours": {
+    "type": "int",
+    "description": "停牌持续时间最大值（小时）",
+    "default": 12,
+    "hint": "默认 12，如最小值大于最大值会被自动对调"
+  },
+  "market_relist_hours": {
+    "type": "int",
+    "description": "退市后重新上市所需时间（小时）",
+    "default": 24,
+    "hint": "默认 24，设置为 0 则表示永久退市不会自动返回市场"
+  },
+  "market_risk_cooldown_hours": {
+    "type": "int",
+    "description": "低价触发停牌/退市后的冷却时间（小时，主要用于虚拟币防止反复触发）",
+    "default": 24,
+    "hint": "例如：24 表示同一标的在 24 小时内不会因为低价再次触发停牌或退市"
+  },
+  "market_stock_daily_up_limit": {
+    "type": "float",
+    "description": "股票每日涨幅上限（0~1，0 表示不限制）",
+    "default": 0,
+    "hint": "例如：0.1 表示单日最多涨 10%，类似 A 股涨跌停"
+  },
+  "market_stock_daily_down_limit": {
+    "type": "float",
+    "description": "股票每日跌幅下限（0~1，0 表示不限制）",
+    "default": 0,
+    "hint": "例如：0.1 表示单日最多跌 10%"
+  },
+  "market_crypto_daily_up_limit": {
+    "type": "float",
+    "description": "虚拟币每日涨幅上限（0~1，0 表示不限制）",
+    "default": 0,
+    "hint": "例如：0.2 表示单日最多涨 20%"
+  },
+  "market_crypto_daily_down_limit": {
+    "type": "float",
+    "description": "虚拟币每日跌幅下限（0~1，0 表示不限制）",
+    "default": 0,
+    "hint": "例如：0.2 表示单日最多跌 20%"
+  },
+  "market_fund_daily_up_limit": {
+    "type": "float",
+    "description": "基金每日涨幅上限（0~1，0 表示不限制）",
+    "default": 0,
+    "hint": "例如：0.05 表示单日最多涨 5%"
+  },
+  "market_fund_daily_down_limit": {
+    "type": "float",
+    "description": "基金每日跌幅下限（0~1，0 表示不限制）",
+    "default": 0,
+    "hint": "例如：0.05 表示单日最多跌 5%"
+  },
+  "market_stock_buy_fee_rate": {
+    "type": "float",
+    "description": "股票买入佣金费率（仅对股票生效）",
+    "default": 0.0003,
+    "hint": "默认 0.0003（万三），若填写 0.03 则代表 3%"
+  },
+  "market_stock_buy_min_fee": {
+    "type": "int",
+    "description": "股票单笔买入最低佣金",
+    "default": 5,
+    "hint": "默认 5 金币，类似 A 股单笔最低 5 元"
+  },
+  "market_fund_buy_fee_rate": {
+    "type": "float",
+    "description": "基金买入费率（仅对基金生效）",
+    "default": 0.001,
+    "hint": "默认 0.001（千一），若填写 1 则代表 100%"
+  },
+  "market_fund_buy_min_fee": {
+    "type": "int",
+    "description": "基金单笔买入最低费用",
+    "default": 0,
+    "hint": "默认 0 金币，通常基金没有强制最低佣金"
+  },
+  "market_crypto_buy_fee_rate": {
+    "type": "float",
+    "description": "虚拟币买入手续费率（仅对虚拟币生效）",
+    "default": 0.001,
+    "hint": "默认 0.001（千一），若填写 0.1 则代表 10%"
+  },
+  "market_crypto_buy_min_fee": {
+    "type": "int",
+    "description": "虚拟币单笔买入最低费用",
+    "default": 0,
+    "hint": "默认 0 金币，可按需设置最低手续费"
+  },
+  "market_trade_cooldown_seconds": {
+    "type": "int",
+    "description": "股市买入/卖出后冷却时间（秒）",
+    "default": 300,
+    "hint": "300=5 分钟，买入或卖出后需等待此时间才能再次交易"
+  },
+  "suicide_cooldown_hours": {
+    "type": "int",
+    "description": "跳楼冷却时间（小时），期间不可重复重开",
+    "default": 24,
+    "hint": "默认 24 小时，冷却内会提示“跳楼的人太多了，请先排队。”"
+  },
+  "market_analyst_report_price": {"type": "int", "description": "分析师报告价格（金币）", "default": 500, "hint": ""},
+  "market_analyst_accuracy_min": {"type": "float", "description": "分析师预测准确率下限（0~1）", "default": 0.4, "hint": ""},
+  "market_analyst_accuracy_max": {"type": "float", "description": "分析师预测准确率上限", "default": 0.6, "hint": ""},
+  "market_insider_price": {"type": "int", "description": "内线消息价格（金币）", "default": 2000, "hint": ""},
+  "market_insider_risk_increase": {"type": "float", "description": "购买内线增加被调查风险值", "default": 0.15, "hint": "累加到一定值入狱"},
+  "market_insider_jail_threshold": {"type": "float", "description": "内线风险达到该值直接入狱", "default": 0.8, "hint": ""},
+  "market_insider_jail_hours": {"type": "int", "description": "内线交易入狱时长（小时）", "default": 48, "hint": ""},
+  "market_insider_betray_prob": {"type": "float", "description": "内线被出卖概率（购买时立即入狱并扣双倍费用）", "default": 0.3, "hint": "0.3 表示 30%"},
+  "market_insider_accuracy_min": {"type": "float", "description": "内线消息正确率下限（0~1）", "default": 0.7, "hint": "0.7 表示 70%"},
+  "market_insider_accuracy_max": {"type": "float", "description": "内线消息正确率上限", "default": 0.9, "hint": "0.9 表示 90%"},
+  "market_financial_crime_threshold": {"type": "int", "description": "短时间内同股票操作次数视为异常", "default": 10, "hint": ""},
+  "market_financial_crime_window_seconds": {"type": "int", "description": "异常操作时间窗口（秒）", "default": 3600, "hint": ""},
+  "market_financial_crime_fine_rate": {"type": "float", "description": "金融犯罪罚款（操作金额比例）", "default": 0.2, "hint": ""},
+  "market_financial_crime_jail_probability": {"type": "float", "description": "金融犯罪入狱概率", "default": 0.2, "hint": ""},
+  "market_leverage_max_multiplier": {"type": "float", "description": "杠杆最大倍数", "default": 3, "hint": ""},
+  "market_leverage_jail_risk_increase": {"type": "float", "description": "多次杠杆增加入狱风险", "default": 0.1, "hint": ""},
+  "aml_enabled": {
+    "type": "bool",
+    "description": "是否开启多号洗钱风控（冻结可疑转账资金）",
+    "default": true,
+    "hint": "开启后，大额带贷款转账会在收款方账户中被冻结一段时间"
+  },
+  "aml_suspicious_transfer_min_amount": {
+    "type": "int",
+    "description": "判定为可疑洗钱的大额转账阈值（金币）",
+    "default": 10000,
+    "hint": "仅当负债玩家单笔转账金额达到该数值时才会触发冻结"
+  },
+  "aml_freeze_hours": {
+    "type": "int",
+    "description": "可疑资金冻结时长（小时）",
+    "default": 6,
+    "hint": "冻结期间收款方无法再次对外转出这部分资金"
+  },
+  "loan_settlement_casino_hours": {"type": "int", "description": "赌场贷款结算周期（小时）", "default": 1, "hint": "每 N 小时结算一次赌场贷款利息"},
+  "loan_settlement_bank_hours": {"type": "int", "description": "银行贷款结算周期（小时）", "default": 6, "hint": "每 N 小时结算一次银行贷款利息"},
+  "loan_settlement_personal_hours": {"type": "int", "description": "个人贷款结算周期（小时）", "default": 6, "hint": "每 N 小时结算一次个人借贷利息"},
+  "loan_settlement_medical_hours": {"type": "int", "description": "医院（医疗）贷款结算周期（小时）", "default": 3, "hint": "每 N 小时结算一次医疗债务利息"},
+  "medical_debt_interest_rate": {"type": "float", "description": "医疗债务每周期利率（0~1）", "default": 0.02, "hint": "每结算周期未还部分乘以 (1+此值)"},
+  "income_auto_repay_rate": {"type": "float", "description": "收入自动还贷比例（0~1）", "default": 0.2, "hint": "打工/签到等收入中该比例自动用于还贷"},
+  "suicide_daily_limit": {"type": "int", "description": "跳楼每日次数上限", "default": 5, "hint": "默认每天 5 次"},
+  "career_switch_cost": {"type": "int", "description": "转职金币消耗", "default": 20000, "hint": "0 表示免费转职"},
+  "career_switch_cooldown_hours": {"type": "int", "description": "转职冷却时间（小时）", "default": 24, "hint": "无冷却填 0"},
+  "career_daily_exp_cap": {"type": "int", "description": "单日职业经验上限（0 不限）", "default": 5000, "hint": "用于防刷经验"},
+  "career_exp_base_work": {"type": "int", "description": "打工获得的基础职业经验", "default": 50, "hint": "打工仔/无业游民收益更高"},
+  "career_exp_base_train": {"type": "int", "description": "训练获得的基础职业经验", "default": 45, "hint": "驯兽师主修"},
+  "career_exp_base_evolve": {"type": "int", "description": "进化获得的基础职业经验（失败折半）", "default": 80, "hint": "驯兽师主修"},
+  "career_exp_base_trade": {"type": "int", "description": "交易/购买宠物获得的基础职业经验", "default": 60, "hint": "商人/收藏家/经纪人主修"},
+  "career_exp_base_rob": {"type": "int", "description": "抢劫成功获得的基础职业经验", "default": 40, "hint": "黑道/法外之徒主修"},
+  "career_exp_base_rob_fail": {"type": "int", "description": "抢劫失败仍获得的基础职业经验", "default": 10, "hint": "少量经验，避免完全无收益"},
+  "career_exp_base_gamble": {"type": "int", "description": "赌博/赌场类行为获得的基础职业经验", "default": 35, "hint": "赌徒主修"},
+  "career_exp_base_invest": {"type": "int", "description": "金融市场买卖获得的基础职业经验", "default": 45, "hint": "经纪人主修"},
+  "career_exp_base_jail": {"type": "int", "description": "监狱相关行为获得的基础职业经验", "default": 30, "hint": "法外之徒主修"},
+
+  "casino_house_bankroll": {"type": "int", "description": "赌场庄家资金池上限（金币）", "default": 500000, "hint": "大额下注可能无法支付"},
+  "casino_bankroll_replenish_per_hour": {"type": "int", "description": "庄家资金池为0时每小时补充金额（金币，0 表示不补充）", "default": 1000, "hint": "赌场被突袭等导致资金池归零后，每小时自动补充"},
+  "casino_raid_probability": {"type": "float", "description": "警察突袭基础概率（0~1）", "default": 0.02, "hint": "幸运日时提高"},
+  "casino_raid_jail_probability": {"type": "float", "description": "突袭时参与者入狱概率", "default": 1.0, "hint": "1.0 表示 100% 必入狱"},
+  "casino_raid_player_confiscate_rate": {"type": "float", "description": "突袭时没收玩家资金比例（0~1）", "default": 0.1, "hint": "0.1 表示 10%"},
+  "casino_raid_jail_hours": {"type": "int", "description": "突袭入狱时长（小时）", "default": 12, "hint": ""},
+  "casino_heist_probability": {"type": "float", "description": "黑吃黑发生概率", "default": 0.015, "hint": ""},
+  "casino_heist_loss_rate": {"type": "float", "description": "黑吃黑时玩家损失资金比例", "default": 0.2, "hint": "0.2 表示 20%"},
+  "casino_heist_dividend_probability": {"type": "float", "description": "黑吃黑时获得分红概率", "default": 0.1, "hint": ""},
+  "casino_lucky_day_odds_multiplier": {"type": "float", "description": "幸运日赔率倍数", "default": 2, "hint": ""},
+  "casino_lucky_day_raid_multiplier": {"type": "float", "description": "幸运日突袭概率倍数", "default": 2, "hint": ""},
+  "casino_dealer_attention_win_rate_threshold": {"type": "float", "description": "庄家关注：玩家近期胜率超过此值（0~1）", "default": 0.55, "hint": "0.55 即 55% 以上"},
+  "casino_dealer_control_base_prob": {"type": "float", "description": "庄家控牌基础概率（0~1）", "default": 0.08, "hint": "关注时按倍数提高"},
+  "casino_dealer_control_attention_mult": {"type": "float", "description": "庄家关注时控牌概率倍数", "default": 2.5, "hint": ""},
+  "casino_abnormal_event_attention_mult": {"type": "float", "description": "庄家关注时突袭/黑吃黑概率倍数", "default": 1.5, "hint": ""},
+  "casino_inspect_success_prob": {"type": "float", "description": "验牌成功（逮到作弊）基础概率", "default": 0.4, "hint": ""},
+  "casino_inspect_success_bonus_if_cheat": {"type": "float", "description": "上局庄家确实控牌时验牌成功率加成", "default": 0.25, "hint": ""},
+  "casino_inspect_max_age_seconds": {"type": "int", "description": "验牌有效时限（秒），仅玩完21点后此时间内可验牌", "default": 300, "hint": "300=5 分钟"},
+  "casino_inspect_frequent_threshold": {"type": "int", "description": "1 小时内验牌达到此次数触发庄家报复", "default": 3, "hint": ""},
+  "casino_inspect_revenge_ban_minutes": {"type": "int", "description": "庄家报复禁止进入赌场时长（分钟）", "default": 30, "hint": ""},
+  "casino_inspect_revenge_fracture_prob": {"type": "float", "description": "庄家报复时被打骨折概率（0~1）", "default": 0.35, "hint": ""},
+  "casino_inspect_revenge_fracture_hours": {"type": "int", "description": "骨折 debuff 持续小时数", "default": 2, "hint": "打工/训练效率降低"},
+  "casino_fracture_work_mult": {"type": "float", "description": "骨折时打工效率乘数", "default": 0.5, "hint": "0.5 即 50%"},
+  "casino_fracture_train_mult": {"type": "float", "description": "骨折时训练效率乘数", "default": 0.5, "hint": "0.5 即 50%"},
+  "casino_illegal_loan_interest_min": {"type": "float", "description": "非法借贷最低利率（每小时，0~1）", "default": 0.1, "hint": "0.1 表示 10%"},
+  "casino_illegal_loan_interest_max": {"type": "float", "description": "非法借贷最高利率（每小时）", "default": 0.3, "hint": "0.3 表示 30%"},
+  "casino_illegal_loan_max_amount": {
+    "type": "int",
+    "description": "赌场单笔非法借贷最大金额（金币，0 表示不限制）",
+    "default": 1000000,
+    "hint": "用于限制赌场大额高息借款"
+  },
+  "casino_insurance_fee_rate": {"type": "float", "description": "保险选项费用比例", "default": 0.2, "hint": "支付 20% 保证不亏"},
+  "casino_win_streak_odds_reduce": {"type": "float", "description": "连胜时赔率降低比例", "default": 0.05, "hint": "0.05 表示降低 5%"},
+  "casino_lose_streak_odds_raise": {"type": "float", "description": "连败时赔率提高比例", "default": 0.05, "hint": ""},
+
+  "prison_labor_coins_min": {"type": "int", "description": "监狱劳动获得金币最小值", "default": 10, "hint": ""},
+  "prison_labor_coins_max": {"type": "int", "description": "监狱劳动获得金币最大值", "default": 50, "hint": ""},
+  "prison_labor_reduce_hours": {"type": "float", "description": "劳动减少刑期（小时/次）", "default": 0.5, "hint": ""},
+  "prison_labor_cooldown_seconds": {"type": "int", "description": "监狱劳动冷却（秒）", "default": 3600, "hint": "1 小时"},
+  "prison_labor_alertness_decrease": {"type": "int", "description": "监狱劳动降低警戒值（%）", "default": 5, "hint": "劳动越多越容易摸清流程"},
+  "prison_labor_riot_decrease": {"type": "int", "description": "监狱劳动降低暴动值（%）", "default": 3, "hint": "劳动可缓解躁动"},
+  "prison_escape_success_rate": {"type": "float", "description": "越狱成功率", "default": 0.25, "hint": "0.25 表示 25%"},
+  "prison_escape_fail_add_hours": {"type": "int", "description": "越狱失败增加刑期（小时）", "default": 12, "hint": ""},
+  "prison_escape_cooldown_seconds": {"type": "int", "description": "越狱尝试冷却（秒）", "default": 7200, "hint": "2 小时"},
+  "prison_escape_rate_light": {"type": "float", "description": "轻型犯越狱倍率（用于计算成功率）", "default": 0.5, "hint": "配合基础成功率与警戒值"},
+  "prison_escape_rate_heavy": {"type": "float", "description": "重型犯越狱倍率（用于计算成功率）", "default": 0.1, "hint": ""},
+  "prison_escape_rate_death": {"type": "float", "description": "死刑犯越狱倍率（用于计算成功率）", "default": 0.01, "hint": ""},
+  "prison_alertness_escape_penalty": {"type": "float", "description": "警戒值对越狱的惩罚系数（0~1）", "default": 0.8, "hint": "越高越难越狱"},
+  "prison_escape_fail_streak_upgrade": {"type": "int", "description": "越狱连续失败多少次后提升犯人等级", "default": 3, "hint": "默认 3 次"},
+  "prison_escape_fail_alertness_increase": {"type": "int", "description": "越狱失败警戒值上升（%）", "default": 8, "hint": ""},
+  "prison_escape_fail_riot_increase": {"type": "int", "description": "越狱失败暴动值上升（%）", "default": 5, "hint": "失败会刺激牢友情绪"},
+  "prison_auto_riot_threshold": {"type": "int", "description": "自动暴动触发阈值（暴动值≥该值）", "default": 100, "hint": ""},
+  "prison_auto_riot_probability": {"type": "float", "description": "暴动值达阈值后每次检查触发自动暴动概率（0~1）", "default": 0.35, "hint": ""},
+  "prison_death_countdown_minutes": {"type": "int", "description": "死刑倒计时时长（分钟）", "default": 60, "hint": "默认 60 分钟"},
+  "prison_death_forgive_rate": {"type": "float", "description": "坦然赴死时系统减免债务比例（0~1）", "default": 0.3, "hint": "默认 30%"},
+  "prison_death_desperate_escape_success_rate": {"type": "float", "description": "孤注一掷越狱成功率（0~1）", "default": 0.01, "hint": "默认 1% 成功率"},
+  "prison_death_desperate_fail_accelerate_minutes": {"type": "int", "description": "孤注一掷越狱失败时死刑倒计时提前的分钟数", "default": 15, "hint": ""},
+  "prison_death_escape_downgrade_to_heavy": {"type": "bool", "description": "死刑犯孤注一掷越狱成功后是否降级为重刑犯", "default": true, "hint": ""},
+  "prison_rest_minutes": {"type": "int", "description": "监狱休息默认时长（分钟）", "default": 60, "hint": "休息中不可操作"},
+  "prison_rest_base_riot_decrease": {"type": "int", "description": "监狱休息开始时基础降低暴动值（%）", "default": 2, "hint": "不含随机效果"},
+  "prison_rest_lose_coin_prob": {"type": "float", "description": "监狱休息结算：丢钱概率（0~1）", "default": 0.25, "hint": ""},
+  "prison_rest_lose_coin_amount": {"type": "int", "description": "监狱休息结算：丢钱金额", "default": 50, "hint": ""},
+  "prison_rest_gain_coin_prob": {"type": "float", "description": "监狱休息结算：捞钱概率（0~1）", "default": 0.15, "hint": ""},
+  "prison_rest_gain_coin_min": {"type": "int", "description": "监狱休息结算：捞钱最小值", "default": 10, "hint": ""},
+  "prison_rest_gain_coin_max": {"type": "int", "description": "监狱休息结算：捞钱最大值", "default": 80, "hint": ""},
+  "prison_rest_reduce_sentence_prob": {"type": "float", "description": "监狱休息结算：减刑概率（0~1）", "default": 0.25, "hint": ""},
+  "prison_rest_reduce_sentence_hours": {"type": "float", "description": "监狱休息结算：减刑小时数", "default": 1.0, "hint": ""},
+  "prison_rest_alertness_drop_prob": {"type": "float", "description": "监狱休息结算：警戒下降概率（0~1）", "default": 0.25, "hint": ""},
+  "prison_rest_alertness_drop": {"type": "int", "description": "监狱休息结算：警戒下降幅度（%）", "default": 15, "hint": ""},
+  "prison_rest_alertness_rise_prob": {"type": "float", "description": "监狱休息结算：警戒上升概率（0~1）", "default": 0.15, "hint": ""},
+  "prison_rest_alertness_rise": {"type": "int", "description": "监狱休息结算：警戒上升幅度（%）", "default": 10, "hint": ""},
+  "prison_rest_riot_increase_prob": {"type": "float", "description": "监狱休息结算：暴动值上升概率（0~1）", "default": 0.25, "hint": ""},
+  "prison_rest_riot_increase": {"type": "int", "description": "监狱休息结算：暴动值上升幅度（%）", "default": 5, "hint": ""},
+  "prison_rest_scout_bonus_prob": {"type": "float", "description": "监狱休息结算：获得探查加成概率（0~1）", "default": 0.2, "hint": ""},
+  "prison_rest_scout_bonus": {"type": "float", "description": "监狱休息结算：探查加成（0~1）", "default": 0.05, "hint": ""},
+  "prison_rest_bribe_bonus_prob": {"type": "float", "description": "监狱休息结算：获得买通加成概率（0~1）", "default": 0.1, "hint": ""},
+  "prison_rest_bribe_bonus": {"type": "float", "description": "监狱休息结算：买通加成（0~1）", "default": 0.05, "hint": ""},
+  "prison_rob_jail_add_hours": {"type": "int", "description": "监狱内抢劫被发现加重刑期（小时）", "default": 24, "hint": ""},
+  "prison_rob_fine_rate": {"type": "float", "description": "监狱内抢劫被发现罚款（身价比例）", "default": 0.5, "hint": ""},
+  "prison_rob_ban_seconds": {"type": "int", "description": "多次监狱抢劫后禁止操作时长（秒）", "default": 86400, "hint": "24 小时"},
+  "prison_rob_ban_after_count": {"type": "int", "description": "监狱内抢劫被发现几次后触发禁止", "default": 3, "hint": ""},
+  "prison_rob_caught_alertness_increase": {"type": "int", "description": "监狱抢劫被发现警戒值上升（%）", "default": 10, "hint": ""},
+  "prison_rob_caught_riot_increase": {"type": "int", "description": "监狱抢劫被发现暴动值上升（%）", "default": 8, "hint": ""},
+  "prison_rob_success_alertness_increase": {"type": "int", "description": "监狱抢劫成功警戒值上升（%）", "default": 5, "hint": "风声会变紧"},
+  "prison_rob_success_riot_increase": {"type": "int", "description": "监狱抢劫成功暴动值上升（%）", "default": 6, "hint": ""},
+  "prison_stock_fee_rate": {"type": "float", "description": "监狱内秘密渠道炒股手续费率", "default": 0.05, "hint": "0.05 表示 5%"},
+  "prison_stock_tribute_rate": {"type": "float", "description": "监狱炒股所得上供金比例", "default": 0.2, "hint": "0.2 表示 20%"},
+  "casino_debt_jail_hours": {"type": "int", "description": "赌场欠债未还入狱时长（小时）", "default": 24, "hint": ""},
+  "criminal_record_jail_multiplier": {"type": "float", "description": "前科加重刑期倍数（每次前科）", "default": 1.2, "hint": "1.2 表示 20% 加重"},
+  "casino_batch_max": {"type": "int", "description": "赌场游戏单次最多局数（21点/轮盘/老虎机/赛马）", "default": 20, "hint": "/21点 1000 10 表示玩10局"},
+  "prison_random_event_cooldown_seconds": {
+    "type": "int",
+    "description": "监狱随机事件冷却时间（秒）",
+    "default": 7200,
+    "hint": "例如：7200 表示 2 小时可触发一次 /监狱奇遇"
+  },
+  "prison_event_prob_reduce": {"type": "float", "description": "监狱奇遇：减刑概率权重（会自动归一化）", "default": 0.25, "hint": ""},
+  "prison_event_prob_add": {"type": "float", "description": "监狱奇遇：加刑概率权重（会自动归一化）", "default": 0.25, "hint": ""},
+  "prison_event_prob_gain": {"type": "float", "description": "监狱奇遇：得钱概率权重（会自动归一化）", "default": 0.25, "hint": ""},
+  "prison_event_reduce_hours": {"type": "float", "description": "监狱奇遇：减刑小时数", "default": 1.0, "hint": ""},
+  "prison_event_add_hours": {"type": "float", "description": "监狱奇遇：加刑小时数", "default": 1.0, "hint": ""},
+  "prison_event_add_record_on_add": {"type": "bool", "description": "监狱奇遇加刑时是否记入前科", "default": true, "hint": ""},
+  "prison_event_gain_coin_min": {"type": "int", "description": "监狱奇遇：得钱最小值", "default": 10, "hint": ""},
+  "prison_event_gain_coin_max": {"type": "int", "description": "监狱奇遇：得钱最大值", "default": 40, "hint": ""},
+  "prison_event_loss_coin_min": {"type": "int", "description": "监狱奇遇：丢钱最小值", "default": 5, "hint": ""},
+  "prison_event_loss_coin_max_cap": {"type": "int", "description": "监狱奇遇：丢钱最大值上限（受余额限制）", "default": 50, "hint": ""},
+  "prison_event_alertness_delta": {"type": "int", "description": "监狱奇遇：警戒值固定增量（%），可为负", "default": 0, "hint": ""},
+  "prison_event_riot_delta": {"type": "int", "description": "监狱奇遇：暴动值固定增量（%），可为负", "default": 0, "hint": ""},
+  "prison_scout_cooldown_seconds": {"type": "int", "description": "探查狱警冷却（秒）", "default": 3600, "hint": ""},
+  "prison_scout_success_rate": {"type": "float", "description": "探查狱警基础成功率（0~1）", "default": 0.6, "hint": ""},
+  "prison_scout_alertness_bonus": {"type": "float", "description": "探查狱警：低警戒额外成功率系数（0~1）", "default": 0.2, "hint": ""},
+  "prison_scout_bonus_gain": {"type": "float", "description": "探查成功增加买通概率加成（0~1）", "default": 0.08, "hint": "累积到上限"},
+  "prison_scout_bonus_cap": {"type": "float", "description": "探查加成上限（0~1）", "default": 0.3, "hint": ""},
+  "prison_scout_alertness_increase": {"type": "int", "description": "探查成功警戒值上升（%）", "default": 2, "hint": ""},
+  "prison_scout_riot_increase": {"type": "int", "description": "探查成功暴动值上升（%）", "default": 1, "hint": ""},
+  "prison_scout_fail_alertness_increase": {"type": "int", "description": "探查失败警戒值上升（%）", "default": 6, "hint": ""},
+  "prison_bribe_cost": {"type": "int", "description": "买通狱警默认花费（金币）", "default": 500, "hint": "/买通狱警 不填金额时使用"},
+  "prison_bribe_cooldown_seconds": {"type": "int", "description": "买通狱警冷却（秒）", "default": 3600, "hint": ""},
+  "prison_bribe_success_rate": {"type": "float", "description": "买通狱警基础成功率（0~1）", "default": 0.35, "hint": ""},
+  "prison_bribe_alertness_penalty": {"type": "float", "description": "买通狱警：警戒值惩罚系数（0~1）", "default": 0.2, "hint": ""},
+  "prison_bribe_escape_bonus_gain": {"type": "float", "description": "买通成功增加越狱加成（0~1）", "default": 0.12, "hint": "累积到上限，下次越狱消耗"},
+  "prison_bribe_escape_bonus_cap": {"type": "float", "description": "买通越狱加成上限（0~1）", "default": 0.5, "hint": ""},
+  "prison_bribe_success_alertness_decrease": {"type": "int", "description": "买通成功警戒值下降（%）", "default": 3, "hint": ""},
+  "prison_bribe_fail_alertness_increase": {"type": "int", "description": "买通失败警戒值上升（%）", "default": 12, "hint": ""},
+  "prison_bribe_fail_riot_increase": {"type": "int", "description": "买通失败暴动值上升（%）", "default": 6, "hint": ""},
+  "prison_riot_cooldown_seconds": {"type": "int", "description": "监狱暴动冷却时间（秒）", "default": 21600, "hint": "默认 6 小时"},
+  "prison_riot_escape_probability": {"type": "float", "description": "监狱暴动成功出狱概率（0~1）", "default": 0.18, "hint": ""},
+  "prison_riot_death_probability": {"type": "float", "description": "监狱暴动死亡概率（0~1）", "default": 0.01, "hint": "暴动死亡将重生但保留债务"},
+  "prison_riot_reward_coins_min": {"type": "int", "description": "监狱暴动成功奖励金币最小值", "default": 200, "hint": ""},
+  "prison_riot_reward_coins_max": {"type": "int", "description": "监狱暴动成功奖励金币最大值", "default": 800, "hint": ""},
+  "prison_riot_fail_add_hours": {"type": "int", "description": "监狱暴动失败增加刑期（小时）", "default": 12, "hint": ""},
+  "prison_riot_fail_fine_min": {"type": "int", "description": "监狱暴动失败扣钱最小值", "default": 50, "hint": ""},
+  "prison_riot_fail_fine_max": {"type": "int", "description": "监狱暴动失败扣钱最大值", "default": 300, "hint": ""},
+
+  "crime_injury_probability": {"type": "float", "description": "犯罪类行为（抢劫/走私失败等）触发骨折或流血概率（0~1）", "default": 0.15, "hint": "默认 15%"},
+  "smuggle_entry_cost": {"type": "int", "description": "走私玩法入场费（金币）—低/中级沿用", "default": 500, "hint": ""},
+  "smuggle_cell_safe_rate": {"type": "float", "description": "走私格子安全概率（0~1）—已按难度拆分，此项作备用", "default": 0.6, "hint": "默认 60% 安全"},
+  "smuggle_reward_min": {"type": "int", "description": "走私成功奖励最小值（金币）—低/中级", "default": 3000, "hint": ""},
+  "smuggle_reward_max": {"type": "int", "description": "走私成功奖励最大值（金币）—低/中级", "default": 8000, "hint": ""},
+  "smuggle_fail_fine": {"type": "int", "description": "走私失败罚款（金币）", "default": 2000, "hint": ""},
+  "smuggle_fail_jail_hours": {"type": "int", "description": "走私失败监禁时长（小时）", "default": 6, "hint": ""},
+  "smuggle_fail_type": {"type": "string", "description": "走私失败惩罚类型", "default": "random", "hint": "fine_only=仅罚款 fine_jail=罚款+坐牢 random=随机"},
+  "smuggle_high_entry_cost": {"type": "int", "description": "走私高级难度入场费（金币）", "default": 2000, "hint": ""},
+  "smuggle_high_reward_min": {"type": "int", "description": "走私高级成功奖励最小值（金币）", "default": 15000, "hint": ""},
+  "smuggle_high_reward_max": {"type": "int", "description": "走私高级成功奖励最大值（金币）", "default": 40000, "hint": ""},
+  "smuggle_high_advanced_item_prob": {"type": "float", "description": "走私高级成功时掉落高级道具概率（0~1）", "default": 0.35, "hint": "默认 35%"},
+  "prison_late_fee_per_hour": {"type": "int", "description": "缴纳滞纳金减少刑期：每减少1小时需支付金币", "default": 500, "hint": ""},
+  "prison_external_seal_probability": {
+    "type": "float",
+    "description": "监狱外汇款：仅查封资金概率（0~1）",
+    "default": 0.2,
+    "hint": "默认 20% 资金被狱警截留但人不坐牢"
+  },
+  "prison_external_trace_probability": {
+    "type": "float",
+    "description": "监狱外汇款：顺藤摸瓜将汇款人关进监狱概率（0~1）",
+    "default": 0.15,
+    "hint": "默认 15% 既没收资金又关人"
+  },
+  "prison_external_trace_jail_hours": {
+    "type": "int",
+    "description": "监狱外汇款被顺藤摸瓜后监禁时长（小时）",
+    "default": 12,
+    "hint": "默认 12 小时"
+  },
+  "frame_cost": {"type": "int", "description": "陷害他人所需金币", "default": 3000, "hint": ""},
+  "frame_success_rate": {"type": "float", "description": "陷害成功率（0~1）", "default": 0.1, "hint": "默认 10%"},
+  "frame_fail_fine": {"type": "int", "description": "陷害失败罚款（金币）", "default": 5000, "hint": ""},
+  "frame_fail_jail_hours": {"type": "int", "description": "陷害失败监禁时长（小时）", "default": 12, "hint": ""},
+  "frame_target_jail_hours": {"type": "int", "description": "陷害成功时目标监禁时长（小时）", "default": 24, "hint": ""},
+  "informant_loyalty_decay_hours": {"type": "float", "description": "线人多少小时不联系会开始掉忠诚度", "default": 72, "hint": "默认 72 小时"},
+  "informant_investigate_cost": {"type": "int", "description": "警察主动打探情报消耗金币", "default": 200, "hint": "打探情报指令消耗"},
+  "search_warrant_exp_cost": {"type": "int", "description": "搜查令消耗的职业经验", "default": 500, "hint": "警察申请搜查令"},
+  "anti_corruption_growth_threshold": {"type": "float", "description": "反贪调查判定异常增长的资产增幅（0~1）", "default": 0.5, "hint": "0.5 即 50% 增幅"},
+  "bounty_max_per_wanted": {"type": "int", "description": "单次悬赏令赏金上限（金币）", "default": 50000, "hint": ""},
+  "bounty_duration_hours": {"type": "int", "description": "悬赏令有效时长（小时）", "default": 168, "hint": "168=7 天"},
+  "tip_off_success_rate": {"type": "float", "description": "提供线索核实成功率（0~1）", "default": 0.4, "hint": "目标持违禁品时额外加成"},
+  "bribe_informant_cost": {"type": "int", "description": "贿赂线人最低金额（金币）", "default": 800, "hint": ""},
+  "assassinate_cost": {"type": "int", "description": "发动暗杀行动经费（金币）", "default": 5000, "hint": "使用 /暗杀 @目标 时扣除"},
+  "assassinate_success_rate": {"type": "float", "description": "自由暗杀基础成功率（0~1）", "default": 0.3, "hint": "对通缉犯/线人及社团打手有额外加成"},
+  "assassinate_cooldown": {"type": "int", "description": "暗杀指令冷却时间（秒）", "default": 7200, "hint": "默认 2 小时"},
+  "assassinate_fail_jail_hours": {"type": "int", "description": "暗杀失败被抓入狱时长（小时）", "default": 6, "hint": "默认 6 小时"},
+  "assassinate_fail_fine": {"type": "int", "description": "暗杀失败被抓额外罚款（金币）", "default": 2000, "hint": "默认 2000 金币"},
+  "assassinate_informant_cost": {"type": "int", "description": "行刺线人消耗金币", "default": 5000, "hint": "失败扣一半"},
+  "assassinate_informant_success_rate": {"type": "float", "description": "行刺线人成功率（0~1）", "default": 0.35, "hint": ""},
+  "prison_assassinate_cost": {"type": "int", "description": "监狱行刺消耗金币", "default": 8000, "hint": "失败也会全额消耗"},
+  "prison_assassinate_success_rate": {"type": "float", "description": "监狱行刺基础成功率（0~1）", "default": 0.25, "hint": ""},
+  "prison_heavy_record_threshold": {"type": "int", "description": "累计犯罪记录达到该值时升级为重刑犯", "default": 6, "hint": ""},
+  "prison_heavy_sentence_hours": {"type": "int", "description": "单次刑期达到该小时数时升级为重刑犯", "default": 72, "hint": ""},
+  "prison_heavy_rob_caught_count": {"type": "int", "description": "监狱抢劫被抓达到该次数时升级为重刑犯", "default": 3, "hint": ""},
+  "prison_heavy_assassinate_fail_count": {"type": "int", "description": "监狱行刺失败达到该次数时升级为重刑犯", "default": 2, "hint": ""},
+  "prison_death_heavy_fail_threshold": {"type": "int", "description": "重刑犯恶性行为累计达到该值时升级为死刑犯", "default": 5, "hint": ""},
+  "prison_death_assassinate_fail_threshold": {"type": "int", "description": "重刑犯监狱行刺失败达到该次数时升级为死刑犯", "default": 2, "hint": ""},
+  "prison_assassinate_prep_required": {"type": "float", "description": "发动监狱行刺所需最低准备度", "default": 0.35, "hint": ""},
+  "prison_assassinate_prep_expire_seconds": {"type": "int", "description": "行刺准备度保留时长（秒）", "default": 21600, "hint": ""},
+  "prison_assassinate_confinement_minutes": {"type": "int", "description": "监狱行刺或偷运凶器失败后的禁闭时长（分钟）", "default": 90, "hint": ""},
+  "prison_assassinate_alertness_increase": {"type": "int", "description": "监狱行刺失败时增加的警戒值", "default": 18, "hint": ""},
+  "prison_assassinate_riot_increase": {"type": "int", "description": "监狱行刺失败时增加的暴动值", "default": 10, "hint": ""},
+  "prison_assassinate_fail_add_hours": {"type": "int", "description": "监狱行刺失败时增加的刑期（小时）", "default": 18, "hint": ""},
+  "prison_assassinate_weapon_bonus": {"type": "float", "description": "偷运凶器成功后获得的行刺成功率加成", "default": 0.12, "hint": ""},
+  "prison_assassinate_scout_success_rate": {"type": "float", "description": "踩点牢房成功率（0~1）", "default": 0.62, "hint": ""},
+  "prison_assassinate_scout_prep_gain": {"type": "float", "description": "踩点牢房成功时增加的准备度", "default": 0.35, "hint": ""},
+  "prison_assassinate_bribe_prep_per_500": {"type": "float", "description": "每收买 500 金币换来的行刺准备度", "default": 0.18, "hint": ""},
+  "prison_assassinate_weapon_success_rate": {"type": "float", "description": "偷运凶器成功率（0~1）", "default": 0.5, "hint": ""},
+
+  "casino_cheat_ban_hours": {"type": "int", "description": "赌场验牌确认作弊后的封禁时长（小时）", "default": 24, "hint": "影响 21 点、轮盘、老虎机和赛马"},
+  "casino_max_bet_safety_factor": {"type": "float", "description": "庄家资金池下注安全系数", "default": 2.0, "hint": "数值越高，单局允许下注越保守"},
+  "illegal_destroy_compensation_rate": {"type": "float", "description": "主动销毁违禁品时的补偿比例（0~1）", "default": 0.3, "hint": "按违禁品参考价格折算"},
+  "illegal_items_show_in_normal_shop": {"type": "bool", "description": "普通商店是否展示违禁品", "default": false, "hint": "生产群建议关闭"},
+  "illegal_market_demand": {"type": "float", "description": "黑市需求倍率", "default": 1.0, "hint": "影响黑市价格和交易收益"},
+  "illegal_market_police_pressure": {"type": "float", "description": "黑市警方压力倍率", "default": 1.0, "hint": "影响黑市风险与价格"},
+  "illegal_market_unlock_crimes": {"type": "int", "description": "解锁违禁品市场所需犯罪记录数", "default": 3, "hint": "与职业等级条件同时检查"},
+  "illegal_market_unlock_level": {"type": "int", "description": "解锁违禁品市场所需职业等级", "default": 5, "hint": "与犯罪记录条件同时检查"},
+  "police_search_base_rate": {"type": "float", "description": "警察搜查基础成功率（0~1）", "default": 0.4, "hint": "还会受到双方等级和状态修正"},
+  "police_search_per_level": {"type": "float", "description": "警察每级提供的搜查成功率加成", "default": 0.05, "hint": "建议保持较小数值"},
+  "shift_base_exp_per_hour": {"type": "int", "description": "上班每小时基础职业经验", "default": 25, "hint": "下班结算时按有效工时计算"},
+  "shift_base_salary_per_hour": {"type": "int", "description": "上班每小时基础工资", "default": 120, "hint": "下班结算时按有效工时计算"},
+  "shift_disease_rate_mult": {"type": "float", "description": "上班期间疾病风险倍率", "default": 1.5, "hint": "1 表示不额外放大"},
+  "shift_work_bonus": {"type": "float", "description": "在班期间普通打工收入加成（0~1）", "default": 0.1, "hint": "默认增加 10%"},
+  "smuggle_trade_detection_rate": {"type": "float", "description": "走私交易被查获的基础概率（0~1）", "default": 0.15, "hint": "会受到反侦查等状态修正"},
+  "smuggler_counterintel_cooldown": {"type": "int", "description": "反侦查指令冷却（秒）", "default": 7200, "hint": "默认 2 小时"},
+  "suicide_reset_clear_career": {"type": "bool", "description": "重开时是否清空职业与技能", "default": true, "hint": "关闭可保留职业进度"},
+  "suicide_reset_clear_credit": {"type": "bool", "description": "重开时是否重置信用等级", "default": true, "hint": ""},
+  "suicide_reset_clear_houses": {"type": "bool", "description": "重开时是否清空公寓与豪宅", "default": true, "hint": ""},
+  "suicide_reset_keep_pet_list": {"type": "bool", "description": "重开时是否保留名下宠物列表", "default": false, "hint": "修改后应提前告知玩家"},
+  "suicide_reset_keep_pet_profile": {"type": "bool", "description": "重开时是否保留自身宠物形态资料", "default": true, "hint": "包括身价、进化、主人和昵称"},
+  "work_encounter_base_prob": {"type": "float", "description": "打工触发随机奇遇的基础概率（0~1）", "default": 0.04, "hint": "默认 4%"},
+  "work_protection_fee_jail_hours": {"type": "int", "description": "打工保护费事件失败后的入狱时长（小时）", "default": 16, "hint": "高风险事件配置"},
+  "max_pet_work_bonus": {"type": "float", "description": "宠物打工的叠加正向加成上限", "default": 1.0, "hint": "1.0 表示最多额外增加 100%"},
+  "max_pet_train_bonus": {"type": "float", "description": "宠物训练的叠加正向加成上限", "default": 0.75, "hint": "同时约束训练成功率与成长收益"},
+  "max_pet_pk_bonus": {"type": "float", "description": "宠物 PK 战力的叠加正向加成上限", "default": 0.75, "hint": "避免装备、社交和进化效果无限叠加"},
+  "backup_keep_count": {"type": "int", "description": "主存档自动保留的备份数量", "default": 20, "hint": "至少保留 1 份，默认保留最近 20 份"},
+  "release_refund_rate": {"type": "float", "description": "放生时按实际购入成本返还的比例（0~1）", "default": 0.3, "hint": "诱拐成本为 0，因此不会产生放生退款"},
+  "release_legacy_value_fallback": {"type": "bool", "description": "旧存档宠物无购入成本记录时是否按身价兼容退款一次", "default": true, "hint": "关闭可彻底禁止无成本记录的放生退款"},
+  "mansion_total_buff_cap": {"type": "float", "description": "豪宅 Buff 叠加上限", "default": 0.3, "hint": "多套豪宅未抵押时，打工和训练总加成各最多 30%"}
+}

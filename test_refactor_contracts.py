@@ -1,0 +1,506 @@
+"""重构契约与端到端冒烟回归测试（覆盖 173 条命令注册、缓存一致性、克隆隔离、统一单模式闭环与十大领域真实调用）。"""
+
+import asyncio
+from contextlib import asynccontextmanager
+import importlib
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+
+from test_group_profile_tombstone import _load_main_module
+
+ROOT = Path(__file__).resolve().parent
+
+
+class _DummyLockManager:
+    @asynccontextmanager
+    async def acquire_lock(self, _key):
+        yield
+
+
+class _FakeAt:
+    def __init__(self, qq: str):
+        self.qq = str(qq)
+
+
+def _make_at(at_cls, qq: str):
+    obj = at_cls()
+    obj.qq = str(qq)
+    return obj
+
+
+class _FakeEvent:
+    def __init__(self, group_id: str, sender_id: str, text: str, *, ats=(), nickname: str = "测试玩家", at_cls=_FakeAt):
+        self.message_str = text
+        self._sender_id = str(sender_id)
+        self.message_obj = types.SimpleNamespace(
+            group_id=str(group_id),
+            message=[_make_at(at_cls, q) for q in ats],
+            sender=types.SimpleNamespace(card="", nickname=nickname),
+        )
+        self.sent = []
+
+    def get_sender_id(self):
+        return self._sender_id
+
+    def get_platform_name(self):
+        return "test"
+
+    def plain_result(self, text: str):
+        return str(text)
+
+    async def send(self, msg):
+        self.sent.append(msg)
+
+
+async def _collect_outputs(gen):
+    out = []
+    async for item in gen:
+        out.append(str(item))
+    return "\n".join(out)
+
+
+class TestRefactorContracts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.main_mod = _load_main_module()
+
+    def _make_plugin(self, tmp: Path):
+        m = self.main_mod
+        self._saved_attrs = (m.DATA_DIR, m.DATA_FILE, m.BACKUP_DIR, m.session_lock_manager)
+        m.DATA_DIR = tmp
+        m.DATA_FILE = tmp / "pet_data.yml"
+        m.BACKUP_DIR = tmp / "backups"
+        m.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        m.session_lock_manager = _DummyLockManager()
+
+        cp_spec = importlib.util.spec_from_file_location("casino_prison", str(ROOT / "casino_prison.py"))
+        cp_mod = importlib.util.module_from_spec(cp_spec)
+        cp_spec.loader.exec_module(cp_mod)
+
+        plugin = m.Main.__new__(m.Main)
+        plugin.context = object()
+        plugin._plugin_config = {"backup_keep_count": 5, "admin_ids": ["999999"]}
+        plugin._config_fallback = {}
+        plugin.pet_data = {}
+        plugin.global_user_data = {}
+        plugin.group_profile_overrides = {}
+        plugin._data_load_failed = False
+        plugin._file_load_failed = {}
+        plugin._load_status = {}
+        plugin._company_migration_ambiguities = []
+        plugin.copywriting = {"success": ["打工顺利完成！"], "failure": ["打工小插曲..."]}
+        plugin.train_copywriting = {"success": ["{name} 训练成功 +{increase} -> {value}"], "failure": ["{name} 训练失手 -{decrease} -> {value}"]}
+        plugin._dirty = False
+        plugin._dirty_version = 0
+        plugin._save_task = plugin._market_task = None
+        plugin._background_tasks = set()
+        plugin._data_write_lock = threading.RLock()
+        plugin._persistence_transaction_lock = asyncio.Lock()
+        plugin._persistence_transaction_depth = 0
+        plugin._user_fast_cache = {}
+        plugin._user_cache_by_uid = {}
+        plugin.COMPANY_FILE = tmp / "company_data.json"
+        plugin.WORLD_NEWS_FILE = tmp / "world_news.json"
+        plugin._casino_file = tmp / "casino_data.json"
+        plugin.admins = {"999999"}
+        plugin.debt_queue = []
+        plugin._pending_cleanups = {}
+        plugin._pending_notifications = {}
+        plugin._last_arrest_by_officer = {}
+        plugin.market_manager = m.MarketManager(tmp / "market_data.json", config=plugin._plugin_config, config_provider=lambda: plugin.config)
+        plugin._casino_data = {}
+        plugin._casino_committed_snapshot = {}
+        plugin._world_news = {}
+        plugin._last_casino_replenish_time = 0
+        plugin._casino_prison = cp_mod
+        plugin.casino_manager = cp_mod.CasinoManager(plugin._casino_data, plugin.config)
+        plugin.prison_manager = cp_mod.PrisonManager(plugin.config)
+        plugin.company_data = {}
+        plugin._company_committed_snapshot = {}
+        return plugin
+
+    def _restore_main_attrs(self):
+        m = self.main_mod
+        m.DATA_DIR, m.DATA_FILE, m.BACKUP_DIR, m.session_lock_manager = self._saved_attrs
+
+    def test_all_173_commands_registered_and_bound_to_main_module(self):
+        routes = self.main_mod.COMMAND_ROUTES
+        self.assertEqual(len(routes), 173)
+        seen_methods = set()
+        seen_cmds = set()
+        for method_name, cmd, aliases in routes:
+            self.assertNotIn(method_name, seen_methods, f"Duplicate route method: {method_name}")
+            seen_methods.add(method_name)
+            self.assertNotIn(cmd, seen_cmds, f"Duplicate primary command: {cmd}")
+            seen_cmds.add(cmd)
+            fn = getattr(self.main_mod.Main, method_name, None)
+            self.assertIsNotNone(fn, f"Missing method on Main: {method_name}")
+            self.assertTrue(callable(fn))
+            self.assertEqual(
+                getattr(fn, "__module__", None),
+                self.main_mod.__name__,
+                f"AstrBot handler registration requires __module__ == main.__name__ for {method_name}",
+            )
+        self.assertIn("assassinate", seen_methods)
+        self.assertIn("暗杀", seen_cmds)
+        for retired in ("pet_interact", "guide_specialty", "reshape_trait", "evolution_routes", "evolution_debug", "repair_pet_evolution", "evolve_pet", "pet_collection"):
+            self.assertNotIn(retired, seen_methods)
+
+    def test_dual_stack_package_import_compatibility(self):
+        """Simulate AstrBot loading main.py inside a nested plugin package namespace."""
+        pkg_name = "_astrbot_pkg_sim_pet_market"
+        pkg = types.ModuleType(pkg_name)
+        pkg.__path__ = [str(ROOT)]
+        pkg.__package__ = pkg_name
+        sys.modules[pkg_name] = pkg
+        saved_mod_name = None
+        try:
+            from pet_market import runtime_bridge as rb_top
+            saved_mod_name = rb_top._MAIN_MODULE_NAME
+            spec = importlib.util.spec_from_file_location(f"{pkg_name}.main", str(ROOT / "main.py"))
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = mod
+            spec.loader.exec_module(mod)
+            self.assertEqual(len(mod.COMMAND_ROUTES), 173)
+            self.assertEqual(mod.Main.pet_menu.__module__, spec.name)
+            self.assertEqual(mod.Main.prison_labor.__module__, spec.name)
+        finally:
+            for k in [k for k in list(sys.modules) if k == pkg_name or k.startswith(f"{pkg_name}.")]:
+                sys.modules.pop(k, None)
+            if saved_mod_name is not None:
+                from pet_market import runtime_bridge as rb_top
+                rb_top.bind_main_module(saved_mod_name)
+
+    def test_fast_clone_and_tree_isolation_and_types(self):
+        from pet_market.runtime_bridge import fast_clone, fast_clone_tree
+
+        sample = {
+            "flag_true": True,
+            "flag_false": False,
+            "num": 1,
+            "zero": 0,
+            "flt": 3.14,
+            "none": None,
+            "empty_d": {},
+            "empty_l": [],
+            "nested": {"a": [1, {"k": "v"}], "b": {"c": 2}},
+        }
+        c1 = fast_clone(sample)
+        c2 = fast_clone_tree(sample)
+        self.assertEqual(c1, sample)
+        self.assertEqual(c2, sample)
+        self.assertIs(type(c1["flag_true"]), bool)
+        self.assertIs(type(c2["flag_true"]), bool)
+        self.assertIs(type(c1["num"]), int)
+        self.assertIs(type(c2["num"]), int)
+
+        c1["nested"]["a"][1]["k"] = "mut1"
+        c2["nested"]["b"]["c"] = 999
+        self.assertEqual(sample["nested"]["a"][1]["k"], "v")
+        self.assertEqual(sample["nested"]["b"]["c"], 2)
+
+        # Fallback path for non-marshalable objects
+        class _Custom:
+            def __init__(self, v):
+                self.v = v
+
+        custom_obj = {"x": _Custom(42)}
+        cloned_custom = fast_clone_tree(custom_obj)
+        self.assertIsNot(cloned_custom["x"], custom_obj["x"])
+        self.assertEqual(cloned_custom["x"].v, 42)
+
+    def test_user_cache_consistency_across_groups_and_mutations(self):
+        with tempfile.TemporaryDirectory() as td:
+            plugin = self._make_plugin(Path(td))
+            try:
+                u1 = plugin._get_user_data("g1", "u1")
+                u1["coins"] = 12345
+                plugin._save_user_data("g1", "u1", u1)
+
+                # Same user read in g2 syncs canonical data; subsequent read hits O(1) cache
+                u2 = plugin._get_user_data("g2", "u1")
+                self.assertEqual(u2["coins"], 12345)
+                self.assertIs(plugin._get_user_data("g2", "u1"), u2)
+                u2["coins"] = 54321
+                plugin._save_user_data("g2", "u1", u2)
+                self.assertEqual(plugin._get_user_data("g2", "u1")["coins"], 54321)
+
+                # External dict save clones and isolates caller dict
+                ext = dict(u1, coins=77777, pets=["p9"])
+                plugin._save_user_data("g1", "u1", ext)
+                ext["coins"] = -1
+                ext["pets"].append("bad")
+                reloaded = plugin._get_user_data("g2", "u1")
+                self.assertEqual(reloaded["coins"], 77777)
+                self.assertEqual(reloaded["pets"], ["p9"])
+
+                # Removal clears cache cleanly
+                plugin._remove_user_data("g1", "u1")
+                plugin._remove_user_data("g2", "u1")
+                fresh = plugin._get_user_data("g1", "u1")
+                self.assertEqual(fresh["coins"], self.main_mod.INITIAL_COINS)
+            finally:
+                self._restore_main_attrs()
+
+    def test_end_to_end_smoke_across_all_10_domains(self):
+        at_cls = sys.modules["astrbot.api.message_components"].At
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, u1, u2 = "10001", "20001", "20002"
+                    ev = lambda uid, txt, ats=(): _FakeEvent(gid, uid, txt, ats=ats, at_cls=at_cls)
+
+                    # Seed balances for rich E2E flow
+                    d1 = plugin._get_user_data(gid, u1)
+                    d1["coins"] = 500000
+                    plugin._save_user_data(gid, u1, d1)
+                    d2 = plugin._get_user_data(gid, u2)
+                    d2["coins"] = 10000
+                    d2["value"] = 200
+                    plugin._save_user_data(gid, u2, d2)
+
+                    # 1. Menus
+                    out = await _collect_outputs(plugin.pet_menu(ev(u1, "/宠物菜单")))
+                    self.assertIn("宠物", out)
+
+                    # 2. Life & Assets: checkin, house, mansion buy/mortgage/redeem, shop/buy/inventory
+                    out = await _collect_outputs(plugin.daily_checkin(ev(u1, "/每日签到")))
+                    self.assertIn("签到成功", out)
+                    out = await _collect_outputs(plugin.buy_house(ev(u1, "/购买公寓")))
+                    self.assertIn("购房成功", out)
+                    out = await _collect_outputs(plugin.buy_mansion(ev(u1, "/购买豪宅 1")))
+                    self.assertIn("成功购入", out)
+                    out = await _collect_outputs(plugin.mortgage_mansion(ev(u1, "/抵押豪宅 1")))
+                    self.assertIn("已抵押", out)
+                    out = await _collect_outputs(plugin.redeem_mansion(ev(u1, "/赎回豪宅 1")))
+                    self.assertIn("已赎回", out)
+                    out = await _collect_outputs(plugin.buy_item(ev(u1, "/购买道具 101 *2")))
+                    self.assertIn("购买成功", out)
+                    out = await _collect_outputs(plugin.my_inventory(ev(u1, "/我的背包")))
+                    self.assertIn("101", out)
+
+                    # 3. Banking: deposit, withdraw, loan, repay, bank_info
+                    out = await _collect_outputs(plugin.deposit(ev(u1, "/存款 500")))
+                    self.assertIn("存入", out)
+                    out = await _collect_outputs(plugin.withdraw(ev(u1, "/取款 200")))
+                    self.assertIn("取出", out)
+                    out = await _collect_outputs(plugin.take_loan(ev(u1, "/贷款 500")))
+                    self.assertIn("贷款", out)
+                    out = await _collect_outputs(plugin.repay_loan(ev(u1, "/还款 500")))
+                    self.assertIn("还款", out)
+                    out = await _collect_outputs(plugin.bank_info(ev(u1, "/银行信息")))
+                    self.assertIn("银行", out)
+
+                    # 4. Work & Career & Company
+                    out = await _collect_outputs(plugin.choose_career(ev(u1, "/选择职业 商人")))
+                    self.assertIn("商人", out)
+                    out = await _collect_outputs(plugin.career_profile(ev(u1, "/职业")))
+                    self.assertIn("商人", out)
+                    out = await _collect_outputs(plugin.work(ev(u1, "/打工")))
+                    self.assertTrue(len(out) > 5)
+                    out = await _collect_outputs(plugin.company_create(ev(u1, "/ 创建公司 银河宠业")))
+                    self.assertIn("银河宠业", out)
+                    out = await _collect_outputs(plugin.company_info(ev(u1, "/我的公司")))
+                    self.assertIn("银河宠业", out)
+
+                    # 5. Pets: seller lists pet -> buyer purchases listed pet -> my_pets -> release
+                    u3 = "20003"
+                    d3 = plugin._get_user_data(gid, u3)
+                    d3["pets"] = [u2]
+                    plugin._save_user_data(gid, u3, d3)
+                    d2_live = plugin._get_user_data(gid, u2)
+                    d2_live["master"] = u3
+                    plugin._save_user_data(gid, u2, d2_live)
+                    out = await _collect_outputs(plugin.list_pet_for_sale(ev(u3, "/挂牌 200", ats=(u2,))))
+                    self.assertIn("挂牌", out)
+                    out = await _collect_outputs(plugin.purchase_pet(ev(u1, "/购买宠物", ats=(u2,))))
+                    self.assertIn("购买", out)
+                    out = await _collect_outputs(plugin.my_pets(ev(u1, "/我的宠物")))
+                    self.assertIn("宠物", out)
+                    out = await _collect_outputs(plugin.release_pet(ev(u1, "/放生宠物", ats=(u2,))))
+                    self.assertIn("放生", out)
+
+                    # 6. Finance: market_view, buy_instrument, my_portfolio, sell_instrument
+                    out = await _collect_outputs(plugin.market_view(ev(u1, "/金融市场")))
+                    self.assertTrue(len(out) > 10)
+                    first_code = next(iter(plugin.market_manager.market_data["instruments"]))
+                    out = await _collect_outputs(plugin.buy_instrument(ev(u1, f"/买入 {first_code} 500")))
+                    self.assertIn(first_code, out)
+                    out = await _collect_outputs(plugin.my_portfolio(ev(u1, "/我的持仓")))
+                    self.assertIn(first_code, out)
+                    u1_live = plugin._get_user_data(gid, u1)
+                    u1_live["cooldowns"] = {}
+                    plugin._save_user_data(gid, u1, u1_live)
+                    out = await _collect_outputs(plugin.sell_instrument(ev(u1, f"/卖出 {first_code} 全部")))
+                    self.assertIn("卖出成功", out)
+
+                    # 7. Casino & Lottery
+                    out = await _collect_outputs(plugin.casino_hall(ev(u1, "/赌场")))
+                    self.assertIn("赌场", out)
+                    out = await _collect_outputs(plugin.casino_blackjack(ev(u1, "/21点 100")))
+                    self.assertTrue(len(out) > 5)
+                    out = await _collect_outputs(plugin.welfare_lottery(ev(u1, "/福利彩票 1 2 3 4 5 6 7")))
+                    self.assertTrue(len(out) > 5)
+
+                    # 8. Crime & Police
+                    out = await _collect_outputs(plugin.criminal_record(ev(u1, "/犯罪记录")))
+                    self.assertTrue(len(out) > 3)
+                    out = await _collect_outputs(plugin.wanted_list(ev(u1, "/通缉名单")))
+                    self.assertTrue(len(out) > 3)
+
+                    # 9. Prison (jailed path)
+                    d2 = plugin._get_user_data(gid, u2)
+                    d2["jailed_until"] = int(time.time()) + 3600
+                    plugin._save_user_data(gid, u2, d2)
+                    out = await _collect_outputs(plugin.prison_status(ev(u2, "/监狱状态")))
+                    self.assertTrue(len(out) > 5)
+                    out = await _collect_outputs(plugin.prison_list(ev(u2, "/监狱名单")))
+                    self.assertIn("监狱名单", out)
+                    out = await _collect_outputs(plugin.prison_labor(ev(u2, "/监狱劳动")))
+                    self.assertTrue(len(out) > 5)
+
+                    # 10. Admin confirmation gate
+                    out = await _collect_outputs(plugin.manual_cleanup(ev("999999", "/手动清理")))
+                    self.assertIn("确认清理", out)
+                    import re
+                    m = re.search(r"/取消清理\s+(\S+)", out)
+                    self.assertIsNotNone(m, f"Expected cancel token in: {out}")
+                    out = await _collect_outputs(plugin.cancel_cleanup(ev("999999", f"/取消清理 {m.group(1)}")))
+                    self.assertIn("取消", out)
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
+
+    def test_unified_assassination_bounty_amulet_and_prison_bridge(self):
+        from unittest.mock import patch
+        at_cls = sys.modules["astrbot.api.message_components"].At
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, killer, victim = "10001", "30001", "30002"
+                    ev = lambda uid, txt, ats=(): _FakeEvent(gid, uid, txt, ats=ats, at_cls=at_cls)
+
+                    # 1. Amulet 102 blocks free assassination and gets consumed
+                    dk = plugin._get_user_data(gid, killer)
+                    dk["coins"] = 50000
+                    plugin._save_user_data(gid, killer, dk)
+                    dv = plugin._get_user_data(gid, victim)
+                    dv["coins"] = 20000
+                    dv["loan_amount"] = 3000
+                    dv["loan_principal"] = 3000
+                    dv["inventory"] = {"102": 1}
+                    plugin._save_user_data(gid, victim, dv)
+
+                    out = await _collect_outputs(plugin.assassinate(ev(killer, "/暗杀", ats=(victim,))))
+                    self.assertIn("护身符", out)
+                    self.assertEqual(plugin._get_user_data(gid, victim).get("inventory", {}).get("102", 0), 0)
+                    self.assertEqual(plugin._get_user_data(gid, victim)["coins"], 20000)
+
+                    # 2. Successful free assassination claims wanted bounty and preserves victim debt
+                    dk = plugin._get_user_data(gid, killer)
+                    dk["cooldowns"] = {}
+                    plugin._save_user_data(gid, killer, dk)
+                    g, w = plugin._wanted_state(gid)
+                    w[victim] = {"bounty": 8000, "set_by": "999", "until": int(time.time()) + 3600}
+                    g["_wanted_bounty_pool"] = 8000
+                    with patch("pet_market.domains.crime_police.random.random", return_value=0.0):
+                        out = await _collect_outputs(plugin.assassinate(ev(killer, "/暗杀", ats=(victim,))))
+                    self.assertIn("暗杀得手", out)
+                    self.assertIn("8000", out)
+                    self.assertNotIn(victim, plugin.pet_data[gid]["_wanted"])
+                    self.assertEqual(plugin._get_user_data(gid, killer)["coins"], 50000 - 5000 - 5000 + 8000)
+                    v_after = plugin._get_user_data(gid, victim)
+                    self.assertEqual(v_after["coins"], self.main_mod.INITIAL_COINS)
+                    self.assertEqual(v_after["loan_amount"], 3000)
+
+                    # 3. Jailed attacker delegates to prison_assassinate when target is also jailed
+                    now = int(time.time())
+                    dk = plugin._get_user_data(gid, killer)
+                    dk["jailed_until"] = now + 7200
+                    dk["prison_class"] = "light"
+                    plugin._save_user_data(gid, killer, dk)
+                    dv = plugin._get_user_data(gid, victim)
+                    dv["jailed_until"] = now + 7200
+                    plugin._save_user_data(gid, victim, dv)
+                    out = await _collect_outputs(plugin.assassinate(ev(killer, "/暗杀", ats=(victim,))))
+                    self.assertIn("轻刑犯", out)
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
+
+    def test_club_bonuses_parser_fixes_and_authentic_single_mode(self):
+        at_cls = sys.modules["astrbot.api.message_components"].At
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, u1, u2 = "10002", "40001", "40002"
+                    ev = lambda uid, txt, ats=(): _FakeEvent(gid, uid, txt, ats=ats, at_cls=at_cls)
+
+                    # 1. Company parser handles both "/创建公司 名称" and "/加入公司 名称"
+                    out = await _collect_outputs(plugin.company_create(ev(u1, "/创建公司 星河宠业")))
+                    self.assertIn("星河宠业", out)
+                    out = await _collect_outputs(plugin.company_join(ev(u2, "/加入公司 星河宠业")))
+                    self.assertIn("星河宠业", out)
+
+                    # 2. Club level + role bonuses + weekly Top-3 dividend payout
+                    out = await _collect_outputs(plugin.pet_club(ev(u1, "/社团 创建 星河社")))
+                    self.assertIn("星河社", out)
+                    out = await _collect_outputs(plugin.pet_club(ev(u2, "/社团 加入 星河社")))
+                    self.assertIn("星河社", out)
+                    out = await _collect_outputs(plugin.pet_club_manage(ev(u1, "/社团管理 任命 打手", ats=(u2,))))
+                    self.assertIn("打手", out)
+                    plugin._update_club_contrib(gid, u1, 60)
+                    plugin._update_club_contrib(gid, u2, 20)
+                    b2 = plugin._get_club_bonuses(gid, plugin._get_user_data(gid, u2))
+                    self.assertGreater(b2["work_mult"], 0.0)
+                    self.assertGreater(b2["crime_bonus"], 0.0)
+                    out = await _collect_outputs(plugin.pet_club(ev(u1, "/社团")))
+                    self.assertIn("Lv.", out)
+                    self.assertIn("生效加成", out)
+
+                    # Trigger week rollover -> Top-3 dividend (+1500) + pending notification
+                    before_u1 = plugin._get_user_data(gid, u1)["coins"]
+                    plugin.pet_data[gid]["_club_weekly_state"]["week"] = "2000-W01"
+                    plugin._refresh_club_weekly_state(gid)
+                    self.assertEqual(plugin._get_user_data(gid, u1)["coins"], before_u1 + 1500)
+                    notifs = await _collect_outputs(plugin.my_notifications(ev(u1, "/我的通知")))
+                    self.assertIn("分红到账 +1500", notifs)
+
+                    # 3. Authentic single mode: no silent 6h jail cap or 1.25x debt clamp, death row active, idle works
+                    now = int(time.time())
+                    d2 = plugin._get_user_data(gid, u2)
+                    d2["jailed_until"] = now + 80 * 3600
+                    d2["prison_class"] = "death"
+                    d2["loan_amount"] = 5000
+                    d2["loan_principal"] = 1000
+                    plugin._save_user_data(gid, u2, d2)
+                    reloaded = plugin._get_user_data(gid, u2)
+                    self.assertGreater(reloaded["jailed_until"], now + 70 * 3600)
+                    self.assertEqual(reloaded["loan_amount"], 5000)
+                    self.assertTrue(plugin._maybe_start_death_row(gid, u2, reloaded))
+                    self.assertGreater(reloaded["death_countdown_until"], now)
+
+                    out = await _collect_outputs(plugin.idle_settlement(ev(u1, "/挂机结算")))
+                    self.assertIn("挂机结算完成", out)
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
+
+
+if __name__ == "__main__":
+    unittest.main()
