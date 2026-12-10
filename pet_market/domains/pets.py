@@ -132,7 +132,9 @@ class PetsMixin:
         if not event.message_obj.group_id:
             yield event.plain_result("❌ 此功能仅限群聊使用。")
             return
-        pets = [(u, d) for u, d in (self._get_pets_in_group(str(event.message_obj.group_id)) or {}).items() if isinstance(d, dict)]
+        group_id = str(event.message_obj.group_id)
+        await self._sync_group_nicknames(event, group_id)
+        pets = [(u, d) for u, d in (self._get_pets_in_group(group_id) or {}).items() if isinstance(d, dict)]
         if not pets:
             yield event.plain_result("本群暂无宠物数据。")
             return
@@ -635,6 +637,8 @@ class PetsMixin:
 
     async def my_pets(self, event: AstrMessageEvent):
         group_id, user_id = self._event_ctx(event)
+        if group_id:
+            await self._sync_group_nicknames(event, group_id)
         async with session_lock_manager.acquire_lock(f"pet_market_{group_id}_{user_id}"):
             released, msg = await self._check_and_release_excess_pets(group_id, user_id, event)
             if released and msg:

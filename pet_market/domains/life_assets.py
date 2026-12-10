@@ -67,7 +67,10 @@ class LifeAssetsMixin:
         self, event: AstrMessageEvent, page: int, *, title: str, cmd: str,
         key_fn: Callable[[Tuple[str, dict]], int], row_fn: Callable[[str, str, dict], str],
     ) -> str:
-        pets = self._get_pets_in_group(str(event.message_obj.group_id))
+        gid = str(getattr(getattr(event, "message_obj", None), "group_id", "") or "")
+        if gid:
+            await self._sync_group_nicknames(event, gid)
+        pets = self._get_pets_in_group(gid)
         if not pets:
             return "本群暂无宠物数据。"
         valid = [(uid, d) for uid, d in pets.items() if isinstance(d, dict)]

@@ -41,6 +41,10 @@ def _state_guarded_command(function):
             while True:
                 try:
                     async with self._persistence_transaction_scope():
+                        try:
+                            self._sync_sender_nickname_from_event(event)
+                        except Exception:
+                            pass
                         result = await inner.__anext__()
                 except StopAsyncIteration:
                     break

@@ -1,4 +1,5 @@
 """Domain-shared helper methods: career, fatigue, medical, parsing, mansions, loans, liquidation."""
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import lru_cache
@@ -100,6 +101,7 @@ _RE_QQ_TARGET = re.compile(r"\b(\d{5,11})\b")
 _RE_AMOUNT = re.compile(r"\b(\d{1,8})\b")
 _CAREER_STATUS_MODS_CACHE = None
 _TODAY_CACHE = (0, "")
+NICKNAME_CACHE_TTL_SECONDS = 900
 
 
 def _nonneg_int(val, default: int = 0) -> int:
@@ -1011,25 +1013,141 @@ class HelpersMixin:
         ud["coins"] = ud.get("coins", 0) + tot; self._save_user_data(group_id, user_id, ud)
         return True, event.plain_result(f"🚫 警告：你的公寓容量不足（上限{cap}只），已强制放生 {len(rel)} 只低身价宠物！\n🌬️ 离家出走：{', '.join(names)}\n💰 获得返还：{tot} 金币\n💡 提示：请使用 /购买公寓 提升容量上限。")
 
-    async def _fetch_nickname(self, event: AstrMessageEvent, user_id: str) -> str:
+    def _sync_sender_nickname_from_event(self, event: AstrMessageEvent) -> bool:
+        gid = str(getattr(getattr(event, "message_obj", None), "group_id", "") or "")
+        uid = str(event.get_sender_id() or "")
+        sender = getattr(getattr(event, "message_obj", None), "sender", None)
+        if not gid or not uid or sender is None:
+            return False
+        nick = (getattr(sender, "card", "") or getattr(sender, "nickname", "") or "").strip()
+        if not nick or nick.startswith("用户"):
+            return False
+        gdata = self.pet_data.get(gid)
+        if not isinstance(gdata, dict) or not isinstance(gdata.get(uid), dict):
+            return False
+        ud = self._get_user_data(gid, uid)
+        now = int(time.time())
+        if ud.get("nickname") != nick:
+            ud["nickname"] = nick
+            ud["nickname_updated_at"] = now
+            self._save_user_data(gid, uid, ud)
+            return True
+        if not ud.get("nickname_updated_at"):
+            ud["nickname_updated_at"] = now
+        return False
+
+    async def _sync_group_nicknames(
+        self,
+        event: AstrMessageEvent,
+        group_id: str,
+        *,
+        ttl_seconds: int = NICKNAME_CACHE_TTL_SECONDS,
+        timeout_seconds: float = 2.5,
+        force: bool = False,
+    ) -> int:
+        gid = str(group_id or "")
+        if not gid:
+            return 0
+        cache = getattr(self, "_group_nickname_sync_at", None)
+        if cache is None:
+            self._group_nickname_sync_at = cache = {}
+        now_ts = time.time()
+        if not force and (now_ts - float(cache.get(gid, 0.0) or 0.0)) < ttl_seconds:
+            return 0
+        get_plat = getattr(event, "get_platform_name", None)
+        platform = get_plat() if callable(get_plat) else ""
+        api = getattr(getattr(event, "bot", None), "api", None)
+        call_action = getattr(api, "call_action", None) if api is not None else None
+        if platform != "aiocqhttp" or not callable(call_action):
+            return 0
+        cache[gid] = now_ts
         try:
-            gid = str(event.message_obj.group_id) if event.message_obj.group_id else None
-            if not gid: return f"用户{user_id[-4:]}"
-            ud = self._get_user_data(gid, user_id); cached = ud.get("nickname", "")
-            if cached and not cached.startswith("用户"): return cached
-            nick = ""
-            if str(event.get_sender_id()) == user_id:
-                s = event.message_obj.sender; nick = getattr(s, "card", "") or getattr(s, "nickname", "")
-            elif event.get_platform_name() == "aiocqhttp":
-                try:
-                    from astrbot.core.platform.sources.aiocqhttp.aiocqhttp_message_event import AiocqhttpMessageEvent
-                    if isinstance(event, AiocqhttpMessageEvent):
-                        info = await event.bot.api.call_action("get_group_member_info", group_id=int(gid), user_id=int(user_id), no_cache=False)
-                        nick = info.get("card") or info.get("nickname") or ""
-                except Exception as e: logger.debug(f"[宠物市场] API获取昵称失败: {user_id}, {e}")
-            if nick: ud["nickname"] = nick; self._save_user_data(gid, user_id, ud); return nick
-            return f"用户{user_id[-4:]}"
-        except Exception as e: logger.error(f"[宠物市场] 获取用户昵称异常: {user_id}, {e}"); return f"用户{user_id[-4:]}"
+            members = await asyncio.wait_for(
+                call_action("get_group_member_list", group_id=int(gid), no_cache=True),
+                timeout=timeout_seconds,
+            )
+        except Exception as e:
+            logger.debug(f"[宠物市场] 批量刷新群名片失败 (group={gid}): {e}")
+            return 0
+        if not isinstance(members, list):
+            return 0
+        gdata = self.pet_data.get(gid)
+        if not isinstance(gdata, dict):
+            return 0
+        updated = 0
+        now_int = int(time.time())
+        for m in members:
+            if not isinstance(m, dict):
+                continue
+            uid = str(m.get("user_id") or "")
+            nick = (m.get("card") or m.get("nickname") or "").strip()
+            if not uid or not nick or nick.startswith("用户"):
+                continue
+            if not isinstance(gdata.get(uid), dict):
+                continue
+            ud = self._get_user_data(gid, uid)
+            if ud.get("nickname") != nick:
+                ud["nickname"] = nick
+                ud["nickname_updated_at"] = now_int
+                self._save_user_data(gid, uid, ud)
+                updated += 1
+            else:
+                ud["nickname_updated_at"] = now_int
+        return updated
+
+    async def _fetch_nickname(self, event: AstrMessageEvent, user_id: str, *, force_refresh: bool = False) -> str:
+        uid = str(user_id)
+        try:
+            gid = str(getattr(getattr(event, "message_obj", None), "group_id", "") or "")
+            if not gid:
+                return f"用户{uid[-4:]}"
+            ud = self._get_user_data(gid, uid)
+            cached = str(ud.get("nickname") or "").strip()
+            now = int(time.time())
+            if str(event.get_sender_id() or "") == uid:
+                sender = getattr(getattr(event, "message_obj", None), "sender", None)
+                nick = (getattr(sender, "card", "") or getattr(sender, "nickname", "") or "").strip()
+                if nick and not nick.startswith("用户"):
+                    if nick != cached:
+                        ud["nickname"] = nick
+                        ud["nickname_updated_at"] = now
+                        self._save_user_data(gid, uid, ud)
+                    elif not ud.get("nickname_updated_at"):
+                        ud["nickname_updated_at"] = now
+                    return nick
+            if (
+                not force_refresh
+                and cached
+                and not cached.startswith("用户")
+                and (now - int(ud.get("nickname_updated_at", 0) or 0)) < NICKNAME_CACHE_TTL_SECONDS
+            ):
+                return cached
+            get_plat = getattr(event, "get_platform_name", None)
+            platform = get_plat() if callable(get_plat) else ""
+            if platform == "aiocqhttp":
+                api = getattr(getattr(event, "bot", None), "api", None)
+                call_action = getattr(api, "call_action", None) if api is not None else None
+                if callable(call_action):
+                    try:
+                        info = await asyncio.wait_for(
+                            call_action("get_group_member_info", group_id=int(gid), user_id=int(uid), no_cache=True),
+                            timeout=2.0,
+                        )
+                        if isinstance(info, dict):
+                            nick = (info.get("card") or info.get("nickname") or "").strip()
+                            if nick and not nick.startswith("用户"):
+                                ud["nickname"] = nick
+                                ud["nickname_updated_at"] = now
+                                self._save_user_data(gid, uid, ud)
+                                return nick
+                    except Exception as e:
+                        logger.debug(f"[宠物市场] API获取昵称失败: {uid}, {e}")
+            if cached:
+                return cached
+            return f"用户{uid[-4:]}"
+        except Exception as e:
+            logger.error(f"[宠物市场] 获取用户昵称异常: {uid}, {e}")
+            return f"用户{uid[-4:]}"
 
     def _get_bank_limit(self, level: int) -> int: return int(self.config.get("bank_initial_limit", 1000) * (1.35 ** (level - 1)))
     def _get_upgrade_cost(self, level: int) -> int: return int(150 * (1.38 ** (level - 1)))

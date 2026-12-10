@@ -949,6 +949,82 @@ class TestRefactorContracts(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_nickname_auto_refresh_sender_ttl_and_group_sync(self):
+        from unittest.mock import AsyncMock
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, u1, u2, ghost_u = "50001", "51001", "51002", "51099"
+                    d1 = plugin._get_user_data(gid, u1)
+                    d1["nickname"] = "旧名片一号"
+                    d1["nickname_updated_at"] = int(time.time())
+                    plugin._save_user_data(gid, u1, d1)
+
+                    # 1. Sender changes group card -> protected command syncs sender nickname automatically
+                    ev_sender = _FakeEvent(gid, u1, "/银行信息", nickname="备用昵称")
+                    ev_sender.message_obj.sender = types.SimpleNamespace(card="新名片一号", nickname="备用昵称")
+                    await _collect_outputs(plugin.bank_info(ev_sender))
+                    self.assertEqual(plugin._get_user_data(gid, u1).get("nickname"), "新名片一号")
+
+                    # 2. _fetch_nickname after TTL expiry (including nickname_updated_at=0) refreshes via get_group_member_info
+                    d2 = plugin._get_user_data(gid, u2)
+                    d2["nickname"] = "旧名片二号"
+                    d2["nickname_updated_at"] = 0
+                    plugin._save_user_data(gid, u2, d2)
+
+                    api = types.SimpleNamespace(
+                        call_action=AsyncMock(return_value={"card": "新名片二号", "nickname": "群昵称二号"})
+                    )
+                    ev_cq = _FakeEvent(gid, u1, "/查询")
+                    ev_cq.get_platform_name = lambda: "aiocqhttp"
+                    ev_cq.bot = types.SimpleNamespace(api=api)
+
+                    refreshed_u2 = await plugin._fetch_nickname(ev_cq, u2)
+                    self.assertEqual(refreshed_u2, "新名片二号")
+                    self.assertEqual(plugin._get_user_data(gid, u2).get("nickname"), "新名片二号")
+                    api.call_action.assert_awaited_once_with(
+                        "get_group_member_info", group_id=int(gid), user_id=int(u2), no_cache=True
+                    )
+
+                    # When API fails/times out, preserve old cached nickname instead of falling back to 用户xxxx
+                    d2_fail = plugin._get_user_data(gid, u2)
+                    d2_fail["nickname"] = "保留旧名片"
+                    d2_fail["nickname_updated_at"] = 0
+                    plugin._save_user_data(gid, u2, d2_fail)
+                    api.call_action.reset_mock()
+                    api.call_action.side_effect = TimeoutError("timeout")
+                    fallback_u2 = await plugin._fetch_nickname(ev_cq, u2)
+                    self.assertEqual(fallback_u2, "保留旧名片")
+
+                    # 3. _sync_group_nicknames batch updates existing group users only, skips non-existent users, and throttles within TTL
+                    api.call_action.reset_mock()
+                    api.call_action.side_effect = None
+                    api.call_action.return_value = [
+                        {"user_id": int(u1), "card": "批量新名片一", "nickname": "n1"},
+                        {"user_id": int(u2), "card": "批量新名片二", "nickname": "n2"},
+                        {"user_id": int(ghost_u), "card": "路人甲", "nickname": "stranger"},
+                    ]
+                    updated_cnt = await plugin._sync_group_nicknames(ev_cq, gid)
+                    self.assertEqual(updated_cnt, 2)
+                    self.assertEqual(plugin._get_user_data(gid, u1).get("nickname"), "批量新名片一")
+                    self.assertEqual(plugin._get_user_data(gid, u2).get("nickname"), "批量新名片二")
+                    self.assertNotIn(ghost_u, plugin.pet_data.get(gid, {}))
+                    api.call_action.assert_awaited_once_with(
+                        "get_group_member_list", group_id=int(gid), no_cache=True
+                    )
+
+                    # Second call within TTL is throttled and does not call API again
+                    api.call_action.reset_mock()
+                    throttled_cnt = await plugin._sync_group_nicknames(ev_cq, gid)
+                    self.assertEqual(throttled_cnt, 0)
+                    api.call_action.assert_not_called()
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

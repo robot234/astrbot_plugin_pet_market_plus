@@ -38,7 +38,7 @@ class CrimePoliceMixin:
         return self._get_police_suppressed_text(officer) if check_suppressed else None
 
     async def _dname(self, event: AstrMessageEvent, data: Dict, uid: str) -> str:
-        return data.get("nickname") or await self._fetch_nickname(event, uid)
+        return await self._fetch_nickname(event, uid)
 
     def _find_informant_officer(self, gid: str, tid: str, *, require_police: bool = False) -> Optional[str]:
         for uid, ud in self.pet_data.get(gid, {}).items():
