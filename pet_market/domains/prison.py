@@ -291,7 +291,7 @@ class PrisonMixin:
             if user.get("prison_ban_until", 0) > int(time.time()): yield event.plain_result("🔒 你因多次违规被禁止操作一段时间。"); return
             cr = {"light": self._cfg_float("prison_escape_rate_light", 0.5), "heavy": self._cfg_float("prison_escape_rate_heavy", 0.1), "death": self._cfg_float("prison_escape_rate_death", 0.01)}
             am = max(0.05, 1.0 - (int(user.get("prison_alertness", 100) or 100) / 100.0) * self._cfg_float("prison_alertness_escape_penalty", 0.8))
-            rate = min(0.95, self._cfg_float("prison_escape_success_rate", 0.25) * cr.get(user.get("prison_class") or "light", cr["light"]) * am + float(user.get("prison_bribe_bonus", 0.0) or 0.0) + self._get_career_effects(user).get("prison_escape_bonus", 0.0))
+            rate = min(0.95, self._cfg_float("prison_escape_success_rate", 0.25) * cr.get(user.get("prison_class") or "light", cr["light"]) * am + float(user.get("prison_bribe_bonus", 0.0) or 0.0) + self._get_career_effects(user).get("prison_escape_bonus", 0.0) + min(0.25, self._get_career_effects(user).get("prison_chaos_bonus", 0.0) * (int(user.get("prison_riot", 0) or 0) / 100.0)))
             user["prison_bribe_bonus"] = 0.0
             if random.random() < rate:
                 user.update(jailed_until=0, prison_escape_cooldown_until=0, prison_escape_fail_streak=0)
@@ -397,10 +397,13 @@ class PrisonMixin:
             if (err := self._guard_prison_action(user, cooldown_field="prison_riot_cooldown_until", cooldown_label="暴动")):
                 yield event.plain_result(err); return
             reps = self._pop_reports(user); user["prison_riot_cooldown_until"] = int(time.time()) + cd
+            chaos = float(self._get_career_effects(user).get("prison_chaos_bonus", 0.0) or 0.0)
+            eff_ep = min(0.85, ep + min(0.25, chaos * (int(user.get("prison_riot", 0) or 0) / 100.0)))
+            eff_dp = max(0.0, dp - min(dp, chaos * 0.1))
             roll, msgs, jexp = random.random(), ["【🚨 监狱暴动】"], self._cfg_int("career_exp_base_jail", 30)
-            if roll < dp:
+            if roll < eff_dp:
                 msgs.extend(["💥 你冲在最前线，混乱中被流弹击中，当场死亡……", self._accidental_death_reset(gid, uid, user, "监狱暴动中遇难")])
-            elif roll < dp + ep:
+            elif roll < eff_dp + eff_ep:
                 rew = random.randint(rmin, rmax); user["coins"] = user.get("coins", 0) + rew; user.update(jailed_until=0, prison_escape_cooldown_until=0)
                 ct = self._gain_career_exp(gid, uid, user, jexp + 60, "jail"); self._save_user_data(gid, uid, user)
                 msgs.extend([f"🚪 暴动中你趁乱冲出牢门，成功出狱！并在混乱中顺走 {rew} 金币。"] + ([ct] if ct else []))
@@ -469,6 +472,8 @@ class PrisonMixin:
             if (err := self._guard_prison_action(user)): yield event.plain_result(err); return
             if user.get("prison_ban_until", 0) > int(time.time()): yield event.plain_result("🔒 你因多次违规被禁止操作。"); return
             if tgt.get("coins", 0) <= 0: yield event.plain_result("❌ 对方没有金币可抢。"); return
+            avail_coins = max(0, int(tgt.get("coins", 0) or 0) - self._aml_frozen(tgt))
+            if avail_coins <= 0: yield event.plain_result("❌ 对方可用金币不足（资金受监管冻结保护）。"); return
             if self.prison_manager.prison_rob_caught_roll():
                 ah, fine = self._cfg_int("prison_rob_jail_add_hours", 24), int(user.get("value", 100) * self._cfg_float("prison_rob_fine_rate", 0.5))
                 user["prison_rob_count"] = user.get("prison_rob_count", 0) + 1
@@ -477,7 +482,7 @@ class PrisonMixin:
                 self._p_fail(gid, uid, user, add_h=ah, fine=fine, alert=max(0, self._cfg_int("prison_rob_caught_alertness_increase", 10)), riot=max(0, self._cfg_int("prison_rob_caught_riot_increase", 8)), reason="监狱内抢劫被发现", ref_cls=True)
                 self._save_user_data(gid, uid, user)
                 yield event.plain_result(f"🚨 监狱抢劫被发现！刑期增加 {ah} 小时，罚款 {fine} 金币。"); return
-            amt = int(tgt["coins"] * random.uniform(0.1, 0.3))
+            amt = int(avail_coins * random.uniform(0.1, 0.3))
             tgt["coins"], user["coins"] = int(tgt.get("coins", 0) or 0) - amt, int(user.get("coins", 0) or 0) + amt
             _adj(user, "prison_alertness", max(0, self._cfg_int("prison_rob_success_alertness_increase", 5)), 100)
             _adj(user, "prison_riot", max(0, self._cfg_int("prison_rob_success_riot_increase", 6)), 0)

@@ -643,15 +643,17 @@ class TestRefactorContracts(unittest.TestCase):
         from unittest.mock import patch
 
         m = self.main_mod
-        expected_15 = {
+        expected_16 = {
             "merchant", "tamer", "broker", "collector", "unemployed",
             "gambler", "worker", "outlaw", "police", "smuggler",
-            "doctor", "insurance_agent", "phoenix", "beggar_king", "medical_bankrupt",
+            "doctor", "insurance_agent", "wall_street_wolf",
+            "phoenix", "beggar_king", "medical_bankrupt",
         }
-        all_15 = set(m.CAREER_DEFINITIONS) | set(m.HIDDEN_CAREERS)
-        self.assertEqual(all_15, expected_15)
-        self.assertEqual(len(all_15), 15)
-        for cid in all_15:
+        all_16 = set(m.CAREER_DEFINITIONS) | set(m.HIDDEN_CAREERS)
+        self.assertEqual(all_16, expected_16)
+        self.assertEqual(len(all_16), 16)
+        self.assertEqual(len(m.CAREER_DEFINITIONS), 13)
+        for cid in all_16:
             self.assertIn(cid, m.CAREER_SHIFT_CONFIG)
             cfg = m.CAREER_SHIFT_CONFIG[cid]
             self.assertTrue(str(cfg.get("name", "")).strip())
@@ -668,6 +670,7 @@ class TestRefactorContracts(unittest.TestCase):
                     "outlaw": "protection_fee",
                     "smuggler": "smuggler_run",
                     "merchant": "merchant_stall",
+                    "wall_street_wolf": "wolf_roadshow",
                     "unemployed": "default",
                 }
                 for cid, expected_wt in default_cases.items():
@@ -681,6 +684,7 @@ class TestRefactorContracts(unittest.TestCase):
                     ("gambler", ("casino",), ("rob", "smuggle", "assassinate", "crime")),
                     ("smuggler", ("smuggle",), ("casino", "rob", "assassinate", "crime")),
                     ("outlaw", ("rob", "assassinate", "crime"), ("casino", "smuggle")),
+                    ("wall_street_wolf", ("finance",), ("casino", "rob", "smuggle", "assassinate", "crime")),
                     ("worker", (), ("casino", "rob", "smuggle", "assassinate", "crime")),
                     ("police", (), ("casino", "rob", "smuggle", "assassinate", "crime")),
                     ("doctor", (), ("casino", "rob", "smuggle", "assassinate", "crime")),
@@ -726,6 +730,224 @@ class TestRefactorContracts(unittest.TestCase):
                         self.assertNotIn(phrase, accident_msg)
             finally:
                 self._restore_main_attrs()
+
+    def test_gameplay_audit_p0_p1_p2_fixes(self):
+        from unittest.mock import patch
+
+        at_cls = sys.modules["astrbot.api.message_components"].At
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, u1, u2, u3 = "30001", "999999", "31002", "31003"
+                    plugin.admin_uins = [u1]
+                    plugin.config["admin_uins"] = [u1]
+                    ev = lambda uid, txt, ats=(): _FakeEvent(gid, uid, txt, ats=ats, at_cls=at_cls)
+                    now = int(time.time())
+
+                    # 1. /释放监狱 clears all jail/prison/death fields
+                    d2 = plugin._get_user_data(gid, u2)
+                    d2.update(
+                        coins=100000,
+                        jailed_until=now + 3600,
+                        jailed_reason="测试入狱",
+                        prison_class="death",
+                        death_countdown_until=now + 600,
+                        death_accept=True,
+                        prison_confinement_until=now + 300,
+                        prison_rest_until=now + 300,
+                        prison_wound_level=2,
+                    )
+                    plugin._save_user_data(gid, u2, d2)
+                    out = await _collect_outputs(plugin.release_jail(ev(u1, "/释放监狱", ats=(u2,))))
+                    self.assertIn("释放", out)
+                    d2_after = plugin._get_user_data(gid, u2)
+                    self.assertEqual(d2_after.get("jailed_until", 0), 0)
+                    self.assertEqual(d2_after.get("jailed_reason", ""), "")
+                    self.assertEqual(d2_after.get("prison_class", ""), "")
+                    self.assertEqual(d2_after.get("death_countdown_until", 0), 0)
+                    self.assertFalse(d2_after.get("death_accept", False))
+                    self.assertEqual(d2_after.get("prison_confinement_until", 0), 0)
+                    self.assertEqual(d2_after.get("prison_wound_level", 0), 0)
+
+                    # 2. Pet contest duplicate enrollment blocked
+                    d1 = plugin._get_user_data(gid, u1)
+                    d1["pets"] = [u2]
+                    plugin._save_user_data(gid, u1, d1)
+                    c_out1 = await _collect_outputs(plugin.pet_contest(ev(u1, "/宠物比赛 报名", ats=(u2,))))
+                    self.assertIn("报名成功", c_out1)
+                    c_out2 = await _collect_outputs(plugin.pet_contest(ev(u1, "/宠物比赛 报名", ats=(u2,))))
+                    self.assertIn("已经报名", c_out2)
+
+                    # 3. 115 Moonlit Scroll check before 7 days preserves hold start; 117 Ghost System throttled per day
+                    d1_art = plugin._get_user_data(gid, u1)
+                    d1_art["inventory"] = {"115": 1}
+                    d1_art["illegal_art_hold_start"] = now - 3 * 86400
+                    plugin._save_user_data(gid, u1, d1_art)
+                    art_out = await _collect_outputs(plugin.use_illegal_item_cmd(ev(u1, "/使用违禁品 115")))
+                    self.assertIn("还需", art_out)
+                    self.assertEqual(plugin._get_user_data(gid, u1).get("illegal_art_hold_start"), now - 3 * 86400)
+                    self.assertEqual(plugin._get_user_data(gid, u1).get("inventory", {}).get("115"), 1)
+
+                    d1_sw = plugin._get_user_data(gid, u1)
+                    d1_sw.update(
+                        illegal_software_active=True,
+                        illegal_software_days_left=5,
+                        illegal_software_daily_income=300,
+                        illegal_software_crash_rate=0.0,
+                        illegal_software_last_date="",
+                    )
+                    first_sw = plugin._settle_illegal_software(gid, u1, d1_sw)
+                    second_sw = plugin._settle_illegal_software(gid, u1, d1_sw)
+                    self.assertIsNotNone(first_sw)
+                    self.assertIsNone(second_sw)
+                    self.assertEqual(d1_sw["illegal_software_days_left"], 4)
+
+                    # 4. Morphine (306) genuinely lowers fatigue & disease severity
+                    d1_m = plugin._get_user_data(gid, u1)
+                    d1_m["fatigue"] = 60
+                    d1_m["inventory"] = {"306": 1}
+                    d1_m["diseases"] = {"fever": {"severity": 3, "since_ts": now - 100}}
+                    plugin._save_user_data(gid, u1, d1_m)
+                    with patch("pet_market.domains.life_assets.random.random", return_value=0.99):
+                        out_m = await _collect_outputs(plugin.use_item(ev(u1, "/使用道具 306")))
+                    self.assertIn("吗啡", out_m)
+                    d1_m_after = plugin._get_user_data(gid, u1)
+                    self.assertLess(d1_m_after.get("fatigue", 60), 60)
+                    self.assertEqual(d1_m_after["diseases"]["fever"]["severity"], 2)
+
+                    # 5. Underground settle rejects non-participant stranger
+                    d1_ug = plugin._get_user_data(gid, u1)
+                    d1_ug["coins"] = 10000
+                    plugin._save_user_data(gid, u1, d1_ug)
+                    await _collect_outputs(plugin.underground_create(ev(u1, "/开赌局 500")))
+                    open_games = plugin._casino_data.get(f"ug_{gid}", [])
+                    self.assertTrue(open_games)
+                    game_id = open_games[-1]["id"]
+                    await _collect_outputs(plugin.underground_join(ev(u2, f"/参与赌局 {game_id}")))
+                    stranger_out = await _collect_outputs(plugin.underground_settle(ev(u3, f"/开奖赌局 {game_id}")))
+                    self.assertIn("庄家", stranger_out)
+
+                    # 6. Medical bankrupt unlock via hospital debt + dark pet purification via /治疗宠物
+                    d1_mb = plugin._get_user_data(gid, u1)
+                    d1_mb["coins"] = 100
+                    d1_mb["medical_debt"] = 9900
+                    d1_mb["diseases"] = {"fever": {"severity": 2, "since_ts": now - 100}}
+                    d1_mb["hidden_careers_unlocked"] = []
+                    plugin._save_user_data(gid, u1, d1_mb)
+                    await _collect_outputs(plugin.hospital(ev(u1, "/医院 治疗 发烧")))
+                    d1_mb_after = plugin._get_user_data(gid, u1)
+                    self.assertIn("medical_bankrupt", d1_mb_after.get("hidden_careers_unlocked", []))
+
+                    d1_p = plugin._get_user_data(gid, u1)
+                    d1_p["coins"] = 20000
+                    d1_p["pets"] = [u2]
+                    plugin._save_user_data(gid, u1, d1_p)
+                    pet_dark = plugin._get_user_data(gid, u2)
+                    pet_dark.update(value=1200, evolution_stage="稀有", evolution_form="dark_pup", evolution_corruption=4, diseases={})
+                    plugin._save_user_data(gid, u2, pet_dark)
+                    purify_out = await _collect_outputs(plugin.treat_pet(ev(u1, "/治疗宠物", ats=(u2,))))
+                    self.assertIn("净化", purify_out)
+                    pet_clean = plugin._get_user_data(gid, u2)
+                    self.assertEqual(pet_clean.get("evolution_corruption", 0), 0)
+                    self.assertGreaterEqual(pet_clean.get("purify_count", 0), 1)
+                    self.assertNotIn(pet_clean.get("evolution_form"), self.main_mod.PET_DARK_FORM_IDS)
+
+                    # 7. Dead skills wired: Lv.10 retroactive promotion bonus + analyst/insider real market bias
+                    d3 = plugin._get_user_data(gid, u3)
+                    d3["career"] = {"id": "worker", "level": 10, "exp": 0, "skills": {}, "skill_points": 5, "skill_points_spent": 0}
+                    d3["career_task_progress"] = {"work_count": 14}
+                    plugin._inc_career_task_progress(d3, "work_count", 1)
+                    self.assertTrue(d3["career"].get("promotion_bonus_claimed"))
+                    self.assertEqual(d3["career"]["skill_points"], 6)
+
+                    first_code = next(iter(plugin.market_manager.market_data["instruments"]))
+                    d1_f = plugin._get_user_data(gid, u1)
+                    d1_f["coins"] = 50000
+                    d1_f["career"] = {"id": "wall_street_wolf", "level": 5, "exp": 0, "skills": {"insider_hunter": 2}, "skill_points": 0, "skill_points_spent": 2}
+                    plugin._save_user_data(gid, u1, d1_f)
+                    with patch("pet_market.domains.finance.random.random", return_value=0.1):
+                        out_ar = await _collect_outputs(plugin.analyst_report(ev(u1, f"/分析师报告 {first_code}")))
+                    self.assertIn("分析师报告", out_ar)
+                    self.assertEqual(plugin._get_user_data(gid, u1)["coins"], 50000 - 420)
+                    self.assertIn(first_code, getattr(plugin.market_manager, "_signal_biases", {}))
+
+                    # 8. Ghost prompt strings removed from menus & domain guides
+                    menu_texts = "\n".join(
+                        item["cmd"] for sec in plugin._build_menu_sections() for item in sec.get("items", [])
+                    )
+                    for expected in ("/加技能点 [序号]", "/参与赌局 [局号]", "/开奖赌局 [局号]", "/走私 [低级|中级|高级]", "/维持线人 @线人", "/贿赂线人 @线人", "/交滞纳金 [金额]"):
+                        self.assertIn(expected, menu_texts)
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
+
+    def test_wall_street_wolf_regular_career(self):
+        from unittest.mock import patch
+
+        at_cls = sys.modules["astrbot.api.message_components"].At
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, u_wolf, u_pol = "40001", "41001", "41002"
+                    ev = lambda uid, txt, ats=(): _FakeEvent(gid, uid, txt, ats=ats, at_cls=at_cls)
+                    now = int(time.time())
+
+                    # 1. Switch to regular career 华尔街之狼 and check default work type wolf_roadshow
+                    uw = plugin._get_user_data(gid, u_wolf)
+                    uw["coins"] = 100000
+                    plugin._save_user_data(gid, u_wolf, uw)
+                    out = await _collect_outputs(plugin.choose_career(ev(u_wolf, "/选择职业 华尔街之狼")))
+                    self.assertIn("华尔街之狼", out)
+                    uw = plugin._get_user_data(gid, u_wolf)
+                    self.assertEqual(uw["career"]["id"], "wall_street_wolf")
+                    wt_id, _ = plugin._resolve_work_type("", uw)
+                    self.assertEqual(wt_id, "wolf_roadshow")
+
+                    # 2. Clock in on shift, allow finance action, increment shift_work_count & wolf_capital_ops
+                    out_in = await _collect_outputs(plugin.shift_clock_in(ev(u_wolf, "/上班")))
+                    self.assertIn("敲钟操盘", out_in)
+                    first_code = next(iter(plugin.market_manager.market_data["instruments"]))
+                    out_buy = await _collect_outputs(plugin.buy_instrument(ev(u_wolf, f"/买入 {first_code} 2000")))
+                    self.assertIn("买入成功", out_buy)
+                    uw_after_buy = plugin._get_user_data(gid, u_wolf)
+                    self.assertEqual(uw_after_buy.get("shift_work_count"), 1)
+                    self.assertEqual(uw_after_buy.get("career_task_progress", {}).get("wolf_capital_ops"), 1)
+                    self.assertGreater(uw_after_buy.get("career", {}).get("resources", {}).get("capital_heat", 0), 0)
+
+                    # 3. Skills: insider_hunter discount + intel_profit_bonus on sell, offshore_books vs police_anti_corruption
+                    uw_sk = plugin._get_user_data(gid, u_wolf)
+                    uw_sk["career"]["skills"] = {"quant_harvest": 2, "insider_hunter": 2, "offshore_books": 2}
+                    uw_sk["insider_tip"] = {"code": first_code, "direction": "up", "accurate": True, "until": now + 3600}
+                    uw_sk["cooldowns"] = {}
+                    inst = plugin.market_manager.market_data["instruments"][first_code]
+                    cur_p = float(inst["current_price"])
+                    uw_sk["holdings"] = {first_code: {"shares": 10.0, "total_cost": cur_p * 5.0, "avg_price": cur_p * 0.5}}
+                    plugin._save_user_data(gid, u_wolf, uw_sk)
+                    out_sell = await _collect_outputs(plugin.sell_instrument(ev(u_wolf, f"/卖出 {first_code} 全部")))
+                    self.assertIn("卖出成功", out_sell)
+                    self.assertIn("择时盈利加成", out_sell)
+
+                    # Set up officer and wolf target for anti-corruption counterplay
+                    up = plugin._get_user_data(gid, u_pol)
+                    up["career"] = {"id": "police", "level": 5, "exp": 0, "skills": {}, "skill_points": 0, "skill_points_spent": 0}
+                    plugin._save_user_data(gid, u_pol, up)
+                    uw_ac = plugin._get_user_data(gid, u_wolf)
+                    uw_ac["net_worth_snapshot"] = {"value": 10000, "time": now - 7200}
+                    uw_ac["coins"] = 16000
+                    uw_ac["holdings"] = {}
+                    plugin._save_user_data(gid, u_wolf, uw_ac)
+                    with patch.object(plugin, "_get_net_worth", return_value=16000):
+                        out_ac = await _collect_outputs(plugin.police_anti_corruption(ev(u_pol, "/反贪调查", ats=(u_wolf,))))
+                    self.assertIn("反贪调查", out_ac)
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":

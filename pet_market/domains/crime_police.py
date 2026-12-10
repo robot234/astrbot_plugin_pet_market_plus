@@ -78,6 +78,21 @@ class CrimePoliceMixin:
             w = g["_wanted"] = {k: v for k, v in w.items() if isinstance(v, dict) and (not prune or int(v.get("until", 0) or 0) > now)}
         return g, w
 
+    def _check_illegal_weapon_discovery(self, gid: str, uid: str, ud: Dict, wdisc: bool) -> Optional[str]:
+        if wdisc and ud.get("illegal_weapon_active"):
+            pen = SHOP_ITEMS.get("116", {}).get("effects", {}).get("penalty", {})
+            f = int(pen.get("fine", 4000))
+            ud.update(
+                jailed_until=max(int(ud.get("jailed_until", 0) or 0), int(time.time())) + int(pen.get("jail_hours", 5)) * 3600,
+                coins=max(0, ud.get("coins", 0) - f),
+                illegal_weapon_active=False,
+                illegal_weapon_bonus=0.0,
+                illegal_weapon_discovery_rate=0.0,
+            )
+            self._refresh_prison_class(ud)
+            return "🚓 你的影子武器在行动中被警方发现，已被没收并送入监狱！"
+        return None
+
     async def rob(self, event: AstrMessageEvent):
         gid, uid = self._event_ctx(event)
         tid = self._extract_target(event)
@@ -132,11 +147,7 @@ class CrimePoliceMixin:
                 if td.get("loan_amount", 0) > 0 and amt > 0:
                     td.setdefault("loan_robberies", []).append({"target": uid, "amount": amt, "time": int(time.time()), "target_name": ud.get("nickname") or uid})
                 ctip = self._gain_career_exp(gid, uid, ud, self._cfg_int("career_exp_base_rob", 40) + max(1, amt // 200), "rob")
-                if wdisc and ud.get("illegal_weapon_active"):
-                    pen = SHOP_ITEMS.get("116", {}).get("effects", {}).get("penalty", {})
-                    f = int(pen.get("fine", 4000))
-                    ud.update(jailed_until=int(time.time()) + int(pen.get("jail_hours", 5)) * 3600, coins=max(0, ud.get("coins", 0) - f), illegal_weapon_active=False, illegal_weapon_bonus=0.0, illegal_weapon_discovery_rate=0.0)
-                    self._refresh_prison_class(ud)
+                wmsg = self._check_illegal_weapon_discovery(gid, uid, ud, wdisc)
                 self._save_user_data(gid, uid, ud); self._save_user_data(gid, tid, td)
                 inj = self._try_trigger_crime_injury(gid, uid, ud, iprob)
                 lines = [f"💰 抢劫成功！{un} 从 {tn} 手中抢走 {amt} 金币。", f"🎲 成功率：{int(rate*100)}%{self._format_career_effects_hint(ud, 'rob')}", self._format_amount_change(ub, ud["coins"], "💵 你的余额"), self._format_amount_change(tb, td["coins"], "💵 对方余额")]
@@ -144,16 +155,18 @@ class CrimePoliceMixin:
                 if ctip: lines.append(ctip)
                 lines.extend(drew)
                 if td.get("loan_amount", 0) > 0: lines.append("⚠️ 对方有银行欠款！若其逾期未还，银行有权从你账户追回此笔资金。")
-                if wdisc and ud.get("illegal_weapon_active") is False: lines.append("🚓 你的影子武器在行动中被警方发现，已被没收并送入监狱！")
+                if wmsg: lines.append(wmsg)
                 yield event.plain_result("\n".join(lines)); return
             inj, streak = self._try_trigger_crime_injury(gid, uid, ud, iprob), ud.get("rob_fail_streak", 0)
             mult = 1.5 + streak * 0.5
             fine = int(ud.get("value", 100) * mult)
             ctip = self._gain_career_exp(gid, uid, ud, self._cfg_int("career_exp_base_rob_fail", 10), "rob")
             ud["rob_pending_penalty"] = {"amount": fine, "time": int(time.time())}
+            wmsg = self._check_illegal_weapon_discovery(gid, uid, ud, wdisc)
             self._save_user_data(gid, uid, ud)
             jh = self._cfg("rob_jail_hours", 24)
-            yield event.plain_result(f"🚨 抢劫失败！{un} 被当场抓获！{f'{chr(10)}🩸 被抓时发生意外！你不幸{inj}，请及时治疗。' if inj else ''}\n⚖️ 当前连败次数：{streak} (罚款倍率 {mult}x)\n💸 罚款金额：{fine} 金币 (按身价计算)\n{(ctip + chr(10)) if ctip else ''}⚠️ 请在以下选项中二选一：\n1. 发送 /交罚款 (扣除金币，保留自由)\n2. 发送 /坐牢 (无需罚款，监禁{jh}小时)")
+            tail = (f"\n{wmsg}" if wmsg else "") + f"\n⚠️ 请在以下选项中二选一：\n1. 发送 /交罚款 (扣除金币，保留自由)\n2. 发送 /坐牢 (无需罚款，监禁{jh}小时)"
+            yield event.plain_result(f"🚨 抢劫失败！{un} 被当场抓获！{f'{chr(10)}🩸 被抓时发生意外！你不幸{inj}，请及时治疗。' if inj else ''}\n⚖️ 当前连败次数：{streak} (罚款倍率 {mult}x)\n💸 罚款金额：{fine} 金币 (按身价计算)\n{(ctip + chr(10)) if ctip else ''}{tail}")
 
     async def pay_rob_fine(self, event: AstrMessageEvent):
         gid, uid = self._event_ctx(event)
@@ -315,15 +328,19 @@ class CrimePoliceMixin:
                 lines.append("🖼 你悄悄藏起了月光画卷，等待时机出手...")
             else:
                 days, need = (now - hs) // 86400, int(eff.get("hold_days", 7))
-                dr = float(eff.get("daily_seizure_rate", 0.1)) * max(0.5, 1.0 - user.get("house_count", 1) * 0.05)
-                if any(random.random() < dr for _ in range(max(1, min(days, need)))):
-                    lines.append(f"🚨 月光画卷在流通过程中被警方收缴！{self._apply_illegal_penalty(gid, uid, user, pen, '走私艺术品被警方收缴')}。")
-                elif days >= need:
-                    fv = int(eff.get("final_value", 15000)); user["coins"] = user.get("coins", 0) + fv
-                    lines.append(f"🖼 你成功出手月光画卷，获得 {fv} 金币！")
+                if days < need:
+                    lines.append(f"⌛ 你已持有 {days} 天，还需 {need - days} 天才能安全出手。")
+                    consumed = False
                 else:
-                    lines.append(f"⌛ 你只持有了 {days} 天，尚未到最佳出手时间（需要 {need} 天）。"); consumed = False
-                user["illegal_art_hold_start"] = 0
+                    dr = float(eff.get("daily_seizure_rate", 0.1)) * max(0.5, 1.0 - user.get("house_count", 1) * 0.05)
+                    if any(random.random() < dr for _ in range(max(1, min(days, need)))):
+                        lines.append(f"🚨 月光画卷在流通过程中被警方收缴！{self._apply_illegal_penalty(gid, uid, user, pen, '走私艺术品被警方收缴')}。")
+                    else:
+                        fv = int(eff.get("final_value", 15000))
+                        user["coins"] = user.get("coins", 0) + fv
+                        lines.append(f"🖼 你成功出手月光画卷，获得 {fv} 金币！")
+                    user["illegal_art_hold_start"] = 0
+                    consumed = True
         elif iid == "116":
             b, d = float(eff.get("rob_success_bonus", 0.15)), float(eff.get("discovery_rate", 0.2))
             user.update(illegal_weapon_active=True, illegal_weapon_bonus=b, illegal_weapon_discovery_rate=d)
@@ -769,8 +786,12 @@ class CrimePoliceMixin:
                 tgt["net_worth_snapshot"] = {"value": cw, "time": now}; self._save_user_data(gid, tid, tgt)
                 yield event.plain_result(f"📋 已记录 {tn} 的资产基准（{cw} 金币），请至少 1 小时后再发起反贪调查。"); return
             gr = (cw - sv) / sv if sv > 0 else 0
+            resist = max(0.0, min(0.6, float(self._get_career_effects(tgt).get("anti_corruption_resist", 0.0) or 0.0)))
             if int(tgt.get("bookkeeping_until", 0) or 0) > now:
-                gr, thresh = max(0.0, gr - 0.2), min(0.95, thresh + 0.12)
+                bpow = max(1.0, float(tgt.get("bookkeeping_power", 1.0) or 1.0))
+                gr, thresh = max(0.0, gr - 0.2 * bpow - resist * 0.5), min(0.95, thresh + 0.12 * bpow + resist)
+            elif resist > 0:
+                gr, thresh = max(0.0, gr - resist * 0.5), min(0.95, thresh + resist)
             if gr < thresh:
                 yield event.plain_result(f"📋 反贪调查：{tn} 近期的资产增幅为 {gr:.1%}，未达异常线（{thresh:.0%}）。\n基准 {sv} → 当前 {cw} 金币。"); return
             tgt["net_worth_snapshot"] = {"value": cw, "time": now}; self._save_user_data(gid, tid, tgt)
@@ -879,6 +900,10 @@ class CrimePoliceMixin:
             yield event.plain_result("❌ 请使用 @ 指定暗杀目标。用法：/暗杀 @目标"); return
         if self._check_jailed(gid, uid)[0]:
             if self._check_jailed(gid, tid)[0]:
+                ud_j = self._get_user_data(gid, uid)
+                self._ensure_prison_class(ud_j)
+                if (ud_j.get("prison_class") or "light") in ("", "light"):
+                    yield event.plain_result("🔒 你目前是轻刑犯，无法在狱中直接发动行刺。请先通过违规升级为重刑犯/死刑犯，或出狱后再发动 /暗杀 @目标。"); return
                 async for r in self.prison_assassinate(event):
                     yield r
                 return

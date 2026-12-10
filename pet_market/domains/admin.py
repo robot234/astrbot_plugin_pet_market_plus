@@ -192,7 +192,16 @@ class AdminMixin:
             return
         async with session_lock_manager.acquire_lock(f"pet_market_{gid}_{target_id}"):
             target = self._get_user_data(gid, target_id)
-            target["jailed_until"] = 0
+            target.update(
+                jailed_until=0,
+                jailed_reason="",
+                prison_class="",
+                death_countdown_until=0,
+                death_accept=False,
+                prison_confinement_until=0,
+                prison_rest_until=0,
+                prison_wound_level=0,
+            )
             self._save_user_data(gid, target_id, target)
             tname = target.get("nickname") or await self._fetch_nickname(event, target_id)
             yield event.plain_result(f"✅ 已释放 {tname} 出监狱。")

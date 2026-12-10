@@ -341,6 +341,7 @@ WORK_TYPES = {
     "tamer_care": {"name": "宠物寄养", "icon": "🐾", "aliases": ["寄养", "训练代工", "宠物护理"], "income_mult": 1.2, "fatigue_mult": 1.0, "success_rate": 0.88, "injury_rate": 0.25, "career_exp_bonus": 0.12, "require_career": "tamer"},
     "doctor_clinic": {"name": "医生坐诊", "icon": "🩺", "aliases": ["医生", "坐诊", "看病"], "income_mult": 1.6, "fatigue_mult": 1.0, "success_rate": 0.95, "injury_rate": 0.2, "career_exp_bonus": 0.15, "require_career": "doctor"},
     "protection_fee": {"name": "收保护费", "icon": "🔪", "aliases": ["保护费", "收数", "灰产"], "income_mult": 1.7, "fatigue_mult": 1.25, "success_rate": 0.72, "injury_rate": 1.1, "career_exp_bonus": 0.18, "require_career": "outlaw"},
+    "wolf_roadshow": {"name": "资本路演", "icon": "🐺", "aliases": ["路演", "华尔街", "操盘路演", "做市"], "income_mult": 1.5, "fatigue_mult": 1.1, "success_rate": 0.86, "injury_rate": 0.25, "career_exp_bonus": 0.16, "require_career": "wall_street_wolf"},
 }
 WORK_STAT_DEFS = {
     "mind": {"name": "脑力", "desc": "影响知识、判断与精细工作"},
@@ -355,6 +356,7 @@ CAREER_WORK_STAT_BONUS = {
     "tamer": {"charm": 2, "dexterity": 2}, "collector": {"mind": 2, "dexterity": 2},
     "insurance_agent": {"charm": 3, "mind": 1}, "smuggler": {"dexterity": 3, "stamina": 2},
     "outlaw": {"stamina": 3, "charm": 1}, "gambler": {"mind": 2, "charm": 1},
+    "wall_street_wolf": {"mind": 3, "charm": 3},
     "phoenix": {"mind": 1, "stamina": 2, "dexterity": 1}, "beggar_king": {"charm": 2, "stamina": 2},
     "medical_bankrupt": {"mind": 1, "stamina": 2},
 }
@@ -375,6 +377,7 @@ WORK_TYPE_STAT_WEIGHTS = {
     "tamer_care": {"charm": 0.35, "dexterity": 0.3, "stamina": 0.2, "mind": 0.15},
     "doctor_clinic": {"mind": 0.5, "dexterity": 0.25, "charm": 0.15, "stamina": 0.1},
     "protection_fee": {"stamina": 0.35, "charm": 0.25, "dexterity": 0.25, "mind": 0.15},
+    "wolf_roadshow": {"charm": 0.45, "mind": 0.4, "dexterity": 0.1, "stamina": 0.05},
 }
 
 SHIFT_MIN_DURATION_SEC, SHIFT_MAX_DURATION_SEC = 30 * 60, 8 * 3600
@@ -390,6 +393,7 @@ CAREER_DEFAULT_WORK_TYPE = {
     "tamer": "tamer_care",
     "doctor": "doctor_clinic",
     "outlaw": "protection_fee",
+    "wall_street_wolf": "wolf_roadshow",
 }
 CAREER_SHIFT_CONFIG = {
     k: {"name": n, "name_end": e, "salary_mult": s, "exp_mult": x}
@@ -400,6 +404,7 @@ CAREER_SHIFT_CONFIG = {
         ("insurance_agent", "跑业务", "收工", 1.2, 1.2), ("tamer", "出工", "收工", 1.1, 1.1),
         ("collector", "看摊", "收摊", 1.1, 1.1), ("smuggler", "上工跑货", "收工", 1.05, 1.2),
         ("outlaw", "出门收数", "收工", 0.95, 1.25), ("gambler", "坐台", "下台", 0.9, 1.0),
+        ("wall_street_wolf", "敲钟操盘", "收盘", 1.35, 1.3),
         ("unemployed", "闲逛", "回家", 0.8, 0.9),
         ("phoenix", "浴火当班", "收班", 1.15, 1.15),
         ("beggar_king", "巡街讨活", "收摊", 1.05, 1.1),
@@ -410,6 +415,7 @@ CAREER_SHIFT_ALLOWED_ACTIONS = {
     "gambler": frozenset({"casino"}),
     "smuggler": frozenset({"smuggle"}),
     "outlaw": frozenset({"crime", "rob", "assassinate"}),
+    "wall_street_wolf": frozenset({"finance"}),
 }
 WORKPLACE_ACCIDENTS = [
     {"prob": 0.025, "msg": "💨 办公室空调坏了，热到中暑……", "effect": "disease", "disease_id": "fever"},
@@ -592,6 +598,7 @@ CAREER_DEFINITIONS = {
     "smuggler": {"name": "走私贩子", "color": "#556B2F", "aliases": ["走私", "黑市商人", "货运"], "hidden_title": "走私之王"},
     "doctor": {"name": "执业医生", "color": "#E3F2FD", "aliases": ["医生", "医师", "大夫"], "hidden_title": "手术刀之神"},
     "insurance_agent": {"name": "保险经纪", "color": "#FFCCBC", "aliases": ["保险", "推销员", "保险经纪"], "hidden_title": "保单之王"},
+    "wall_street_wolf": {"name": "华尔街之狼", "color": "#D4AF37", "aliases": ["华尔街之狼", "华尔街", "资本大鳄", "金融大鳄", "大鳄", "wolf"], "hidden_title": "资本之王"},
 }
 CAREER_LEVEL_REQUIREMENTS = {lv: 100 * (2 ** (lv - 2)) for lv in range(2, 11)}
 CAREER_SKILLPOINT_BONUS = {5: 2, 10: 2}
@@ -604,6 +611,7 @@ CAREER_PROMOTION_TASKS = {
         ("tamer", "train_success", 10, "训练成功 10 次"), ("merchant", "trade_count", 8, "购买/交易宠物 8 次"),
         ("collector", "gem_stone_count", 10, "赌石 10 次"), ("doctor", "heal_count", 8, "救治他人或宠物 8 次"),
         ("insurance_agent", "insurance_sold", 5, "成功推销保险 5 份"),
+        ("wall_street_wolf", "wolf_capital_ops", 12, "完成金融交易、内线消息或做账累计 12 次"),
     )
 }
 HIDDEN_CAREERS = {
@@ -622,6 +630,7 @@ CAREER_TITLES = {
     "outlaw": [(1, "街头狠角"), (3, "地痞"), (5, "恶霸"), (8, "黑帮头目"), (10, "法外之王")],
     "police": [(1, "协警"), (3, "巡警"), (5, "刑警"), (8, "警司"), (10, "警界传奇")],
     "smuggler": [(1, "搬运工"), (3, "地摊商贩"), (5, "走私中间商"), (8, "黑市大商人"), (10, "走私之王")],
+    "wall_street_wolf": [(1, "电话推销员"), (3, "垃圾债贩子"), (5, "华尔街恶狼"), (8, "对冲基金巨鳄"), (10, "华尔街之狼")],
     "phoenix": [(1, "涅槃雏鸟"), (3, "浴火新羽"), (5, "不死之身"), (8, "重生之翼"), (10, "不死鸟")],
     "beggar_king": [(1, "小乞丐"), (3, "丐帮弟子"), (5, "分舵主"), (8, "丐帮长老"), (10, "丐帮帮主")],
     "doctor": [(1, "实习医生"), (3, "住院医师"), (5, "主治医师"), (8, "副主任医师"), (10, "手术刀之神")],
@@ -693,6 +702,11 @@ CAREER_SKILLS: Dict[str, Dict[str, Dict]] = {
         "risk_control": _sk("风控核保", "insurance", 0.08, 4, "购买保险更便宜，也更适合做稳健工作。", {"insurance_sale_discount": 0.05, "work_fit_bonus": 0.02}, "core", 3),
         "network_broker": _sk("佣金网络", "insurance", 0.08, 4, "保险玩法进入滚佣金阶段，强化长期收益。", {"insurance_commission_rate": 0.08, "insurance_sale_rebate": 0.04}, "core", 5),
     },
+    "wall_street_wolf": {
+        "quant_harvest": _sk("高频收割", "invest", 0.12, 5, "金融投资经验提升；卖出收益加成、手续费降低，敲钟操盘薪资提升。", {"invest_return_bonus": 0.025, "invest_fee_reduce": 0.02, "shift_salary_bonus": 0.03}, "work", 1),
+        "insider_hunter": _sk("内幕猎手", "invest", 0.08, 4, "购买分析师报告与内线消息打折，并强化择时盈利加成。", {"intel_discount": 0.08, "intel_profit_bonus": 0.025}, "core", 3),
+        "offshore_books": _sk("离岸做账", "trade", 0.08, 4, "提升做账遮蔽效果，并降低反贪调查命中率。", {"bookkeeping_power_bonus": 0.12, "anti_corruption_resist": 0.08}, "survival", 5),
+    },
     "collector": {
         "appraiser": _sk("鉴赏之眼", "collect", 0.12, 5, "收藏/鉴定职业经验提升；赌石金币与道具产出小幅加成。", {"gem_stone_gold_bonus": 0.025, "gem_stone_item_bonus": 0.03}, "core", 1),
         "exhibit_planner": _sk("展览策划", "exhibit", 0.08, 3, "展览类职业经验提升；宠物市场/购买宠物时身价鉴定有小概率暴击加成。", {"trade_value_crit_bonus": 0.05}, "survival", 3),
@@ -730,7 +744,8 @@ CAREER_RESOURCE_META = {
         ("worker", "worker_performance", "部门绩效", 48, 24, 5), ("smuggler", "route_heat", "路线熟练", 36, 18, 4),
         ("broker", "client_trust", "客户信任", 60, 24, 4), ("collector", "collection_fame", "鉴藏名望", 72, 24, 3),
         ("insurance_agent", "policy_network", "保单网络", 60, 24, 4), ("tamer", "beast_bond", "兽缘", 72, 24, 3),
-        ("gambler", "table_feel", "牌桌手感", 30, 12, 5), ("phoenix", "ember_resonance", "余烬共鸣", 48, 24, 4),
+        ("gambler", "table_feel", "牌桌手感", 30, 12, 5), ("wall_street_wolf", "capital_heat", "资本热度", 48, 24, 5),
+        ("phoenix", "ember_resonance", "余烬共鸣", 48, 24, 4),
         ("beggar_king", "street_prestige", "街头威望", 72, 24, 4), ("medical_bankrupt", "survival_margin", "生存余裕", 48, 24, 5),
     )
 }
@@ -745,6 +760,7 @@ CAREER_STATUS_FLAVOR_MAP = {
     "insurance_agent": {"panel": {"金牌保代": "你的人脉网已经滚起来了，客户会更愿意续单转介绍。", "客源流失": "最近跟进断了几次，名单上的名字正在变冷。"}, "trade": {"金牌保代": "客户几乎是带着意向来的，这单推进得很丝滑。", "客源流失": "你得多解释几句，对方才肯继续往下聊。"}, "work": {"金牌保代": "今天的电话和回访很有转化感。", "客源流失": "每个新客户都得重新破冰。"}},
     "tamer": {"panel": {"万物亲和": "宠物对你的气息很熟，训练和照看都更容易上手。", "兽缘低迷": "最近宠物明显更挑剔，你得多花时间安抚。"}, "train": {"万物亲和": "宠物一看到你就放松下来，今天的训练很顺手。", "兽缘低迷": "这次训练更像先重新建立信任。"}, "work": {"万物亲和": "寄养区的宠物都愿意听你招呼。", "兽缘低迷": "今天得多靠耐心把节奏拉回来。"}},
     "gambler": {"panel": {"手气正热": "你一坐上牌桌就有种节奏在手里的感觉。", "霉运缠身": "今天的桌感发涩，最好别硬追。"}, "gamble": {"手气正热": "骰盅和纸牌都像在给你面子。", "霉运缠身": "你刚摸到筹码就觉得今天不太妙。"}, "work": {"手气正热": "连普通活儿都做得顺风顺水。", "霉运缠身": "小差错总在你不注意时冒出来。"}},
+    "wall_street_wolf": {"panel": {"资本狂潮": "资金与筹码都在向你集中，操盘和做局节奏极顺。", "资金冰点": "市场流动性收紧，先稳住仓位和账目再找机会。"}, "invest": {"资本狂潮": "盘面情绪沸腾，你的进出场更容易拿到溢价。", "资金冰点": "盘面偏冷，每次出手都要算准成本与滑点。"}, "trade": {"资本狂潮": "资金流向顺畅，谈判与对敲都更得心应手。", "资金冰点": "对手盘谨慎观望，成交需要更强的筹码说服力。"}, "work": {"资本狂潮": "路演与操盘气氛火热，投资人愿意听你讲故事。", "资金冰点": "市场情绪偏保守，路演更看重扎实逻辑。"}},
     "phoenix": {"panel": {"浴火回响": "你像刚从低谷里走出来，越疲惫越有一股回光。", "余烬黯淡": "最近那股硬撑下去的劲儿明显弱了。"}, "work": {"浴火回响": "哪怕状态发沉，你也还能把事情顶住。", "余烬黯淡": "今天的身体反馈比平时更诚实。"}},
     "beggar_king": {"panel": {"街头王气": "你在街面上的名号已经有人认，很多消息和小机会会主动靠过来。", "人情冷暖": "最近街坊对你没那么熟了，得重新把人情走热。"}, "work": {"街头王气": "随便一开口都更容易有人搭理。", "人情冷暖": "今天得靠更勤快的腿脚去换回面子。"}, "trade": {"街头王气": "这次转手和打点都更讲情面。", "人情冷暖": "对面明显更公事公办了一点。"}},
     "medical_bankrupt": {"panel": {"苦尽甘来": "你终于攒出一点缓冲，处理治疗和债务都没那么窒息了。", "债压难行": "每一次花钱和恢复都像在和债单拉扯。"}, "heal": {"苦尽甘来": "这次看病终于不像一脚踏进更深的坑。", "债压难行": "你在付款前下意识先看了一眼债务。"}, "work": {"苦尽甘来": "今天干活时终于有了一点喘息空间。", "债压难行": "你很清楚今天赚到的很多都得先拿去填坑。"}, "bank": {"苦尽甘来": "你终于能主动安排收支，不再总被账单推着走。", "债压难行": "每一笔还款都像在挤最后一点余地。"}},
@@ -760,6 +776,7 @@ CAREER_STATUS_EVENT_TEXT_MAP = {
     "insurance_agent": {"trade": {"金牌保代": ["📄 客户几乎是带着签单意向来的。", "🤝 你刚开口，对方就愿意继续谈细节。"], "客源流失": ["📞 对方先问了不少基础问题。", "🪫 这单得多靠耐心把关系拉回来。"]}},
     "tamer": {"train": {"万物亲和": ["🐾 宠物一见到你就明显放松了。", "🦴 这次训练刚开始就进入了节奏。"], "兽缘低迷": ["🐕 你先花了些时间让宠物安静下来。", "🌧️ 今天更像是在重新磨合默契。"]}},
     "gambler": {"gamble": {"手气正热": ["🎲 你摸到筹码时就觉得今天有戏。", "♠️ 牌桌上的节奏像在主动迎合你。"], "霉运缠身": ["🫥 还没开局你就先闻到一点霉味。", "🎭 你刚坐下，直觉就提醒你别上头。"]}},
+    "wall_street_wolf": {"invest": {"资本狂潮": ["📈 交易大厅报价此起彼伏，你的单子顺利吃进。", "🐺 资金潮水涌向你的方向，盘感格外敏锐。"], "资金冰点": ["📉 成交量偏清淡，你反复核对挂单与成本。", "🧊 市场情绪谨慎，每一步出手都更克制。"]}, "trade": {"资本狂潮": ["💼 资金通道畅通，这笔交易推进得相当利落。", "🔥 圈内都在聊你的动向，筹码流转极快。"], "资金冰点": ["🧾 对方对报价斤斤计较，你只能稳扎稳打。", "⏳ 资金面偏紧，这单花了不少口舌才谈拢。"]}, "work": {"资本狂潮": ["🎤 路演现场气氛热烈，资本方频频点头。", "🛎️ 敲钟与路演节奏紧凑，气场全开。"], "资金冰点": ["📊 听众更看重稳健回报，你把风控讲得更细。", "☕ 市场偏冷静，你用数据慢慢拉回关注度。"]}},
     "phoenix": {"work": {"浴火回响": ["🔥 明明很累，你却又把状态一点点顶了回来。", "🪽 你像在疲惫里又撑出一口新的气。"], "余烬黯淡": ["🫧 今天的恢复感没有那么快回来。", "🌫️ 你得更小心分配自己的体力。"]}},
     "beggar_king": {"work": {"街头王气": ["🧥 路边的人看到你，语气都熟络了几分。", "🪙 你一开口就有人愿意给你留点面子。"], "人情冷暖": ["🍂 今天得多跑几步，街面才会重新认你。", "🫱 你得先把人情重新暖起来。"]}},
     "medical_bankrupt": {"heal": {"苦尽甘来": ["🏥 这次治疗终于不像以前那样喘不过气。", "🧾 账单落下来时，你第一次没那么慌。"], "债压难行": ["💸 你先看了一眼余额，又看了一眼债单。", "🩹 每一次恢复都像是在和债务拔河。"]}},
@@ -778,6 +795,7 @@ CAREER_ACTIVITY_AFFINITY = {
     "smuggler": {"illegal": 1.6, "smuggle": 1.6, "trade": 1.3, "crime": 1.2},
     "doctor": {"heal": 1.6, "work": 1.2},
     "insurance_agent": {"insurance": 1.6, "trade": 1.3},
+    "wall_street_wolf": {"invest": 1.5, "trade": 1.5, "bank": 1.2, "work": 1.1},
     "phoenix": {"all": 1.3},
     "beggar_king": {"work": 1.5, "bank": 1.2},
     "medical_bankrupt": {"heal": 1.5, "work": 1.3, "bank": 1.2},

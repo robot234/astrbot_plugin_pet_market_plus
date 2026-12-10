@@ -72,6 +72,16 @@ class MarketManager:
         self.refresh_config(config)
         self._load_market()
         self._market_committed_snapshot = fast_clone(self.market_data)
+        self._signal_biases: Dict[str, Dict[str, float]] = {}
+
+    def register_signal_bias(self, code: str, direction: str, strength: float = 0.02) -> None:
+        if not code:
+            return
+        sign = 1.0 if direction in ("up", "涨", "bull", "+") else (-1.0 if direction in ("down", "跌", "bear", "-") else 0.0)
+        if sign == 0.0:
+            return
+        mag = max(0.015, min(0.03, abs(float(strength or 0.02))))
+        self._signal_biases[str(code)] = {"delta": sign * mag}
 
     def refresh_config(self, config: Optional[Mapping] = None) -> Dict:
         cand = config
@@ -190,9 +200,12 @@ class MarketManager:
         if isinstance(committed, dict):
             self.market_data = fast_clone(committed)
 
-    def _step_price(self, data: Dict, default: Dict, itype: str, cfg: Dict) -> float:
+    def _step_price(self, data: Dict, default: Dict, itype: str, cfg: Dict, code: str = "") -> float:
         vol, drift = default.get("volatility", 0.05), default.get("drift", 0.0)
         delta = max(min(drift + random.gauss(0, 1) * vol, vol * 2), -vol * 2)
+        sb = getattr(self, "_signal_biases", {}).pop(code, None) if code else None
+        if isinstance(sb, dict):
+            delta += float(sb.get("delta", 0.0) or 0.0)
         new_price = data["current_price"] * (1 + delta)
         dopen = float(data.get("daily_open_price", data["current_price"]))
         up = float(cfg.get(f"market_{itype}_daily_up_limit", 0) or 0)
@@ -249,7 +262,7 @@ class MarketManager:
                 data["daily_open_price"], data["last_day_ts"] = data["current_price"], today_start
 
             old_price = float(data["current_price"])
-            new_price = self._step_price(data, default, itype, cfg)
+            new_price = self._step_price(data, default, itype, cfg, code)
 
             if itype in ("stock", "crypto") and new_price <= 0.1:
                 trig = round(max(0.1, new_price), 4)

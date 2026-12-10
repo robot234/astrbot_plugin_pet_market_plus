@@ -111,11 +111,20 @@ class CasinoLotteryMixin:
             else:
                 win = -1 if (ps > 21 or ctrl) else (1 if (ds > 21 or ps > ds) else (-1 if ps < ds else 0))
             return win, (2.0 if win == 1 else (1.0 if win == 0 else 0.0)), cheat, (pc, ps, dc, ds), att, ctrl
+        cheat = user.get("illegal_cheat_dice_charges", 0) > 0
         if game_type == "roulette":
+            if cheat:
+                user["illegal_cheat_dice_charges"] -= 1
+                mult = float(opt.get("max_mult", 2.0) or 2.0)
+                return 1, mult, True, opt.get("bet_value") if opt.get("bet_value") is not None else "红", False, False
             res = cp.roulette_spin()
             mult = cp.roulette_payout(opt["bet_type"], opt["bet_value"], res)
             return (1 if mult > 0 else -1), mult, False, res, False, False
         if game_type == "slots":
+            if cheat:
+                user["illegal_cheat_dice_charges"] -= 1
+                mult = float(_CASINO_META["slots"][0])
+                return 1, mult, True, ("7", "7", "7", "欺诈骰子大奖"), False, False
             a, b, c = cp.slot_spin()
             mult, desc = cp.slot_payout(a, b, c)
             return (1 if mult > 0 else -1), mult, False, (a, b, c, desc), False, False
@@ -125,6 +134,9 @@ class CasinoLotteryMixin:
         owned_w = sum(max(1, v) for pid, v in pet_list if pid in user_pets)
         win_prob = owned_w / max(1, total_w)
         race_mult = round(min(5.0, max(1.05, 0.92 / max(0.05, win_prob))), 2) if owned_w > 0 else 0.0
+        if cheat:
+            user["illegal_cheat_dice_charges"] -= 1
+            return 1, (race_mult if race_mult > 0 else float(_CASINO_META["race"][0])), True, (race_mult if race_mult > 0 else float(_CASINO_META["race"][0])), False, False
         is_mine = pet_list[cp.pet_race_run([v for _, v in pet_list])[0]][0] in user_pets
         return (1 if is_mine else -1), (race_mult if is_mine else 0.0), False, race_mult, False, False
 
@@ -671,17 +683,26 @@ class CasinoLotteryMixin:
 
     async def underground_settle(self, event: AstrMessageEvent):
         """开奖赌局：/开奖赌局 局号（随机一名参与者赢得奖池）"""
-        group_id, _ = self._event_ctx(event)
+        group_id, uid = self._event_ctx(event)
         parts = event.message_str.split()
         game_id = parts[1] if len(parts) >= 2 else None
         if not game_id:
             yield event.plain_result("❌ 用法：/开奖赌局 局号")
             return
         game = self._find_open_ug_game(group_id, game_id)
-        if not game or len(game.get("participants", [])) < 2:
-            yield event.plain_result("❌ 局号不存在或已结束。" if not game else "❌ 至少 2 人参与才能开奖。")
+        if not game:
+            yield event.plain_result("❌ 局号不存在或已结束。")
             return
-        winner_id = random.choice(game["participants"])
+        creator = str(game.get("creator") or "")
+        participants = [str(p) for p in (game.get("participants") or [])]
+        age_sec = max(0, int(time.time()) - int(game.get("created_at", 0) or 0))
+        if str(uid) != creator and not (str(uid) in participants and age_sec > 300):
+            yield event.plain_result("❌ 仅庄家可开奖（开局满 5 分钟后局内参与者也可代为开奖）。")
+            return
+        if len(participants) < 2:
+            yield event.plain_result("❌ 至少 2 人参与才能开奖。")
+            return
+        winner_id = random.choice(participants)
 
         def mutate():
             g = self._find_open_ug_game(group_id, game_id)

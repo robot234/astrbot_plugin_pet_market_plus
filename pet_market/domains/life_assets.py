@@ -259,7 +259,7 @@ class LifeAssetsMixin:
                 st = (i - 1) * per
                 cnt = min(len(pets) - st, per) if st < len(pets) else 0
                 lines.append(f"公寓 #{i} [{'租赁' if has_rent and i == total else '自有'}]: {'█' * cnt}{'░' * (per - cnt)} {cnt}/{per}")
-            lines.extend(["\n💡 指令：/公寓 [编号] 查看详情", "💡 指令：/购买公寓 (20000金币) | /租房 (2000金币/7天)", "💡 指令：/公寓休息 [分钟] 在家休息快速恢复疲劳"])
+            lines.extend(["\n💡 指令：/我的公寓 [编号] 查看详情", "💡 指令：/购买公寓 (20000金币) | /租房 (2000金币/7天)", "💡 指令：/公寓休息 [分钟] 在家休息快速恢复疲劳"])
             yield event.plain_result("\n".join(lines))
 
     async def house_rest(self, event: AstrMessageEvent):
@@ -366,6 +366,25 @@ class LifeAssetsMixin:
                 ctip = self._gain_career_exp(gid, uid, user, int(self._cfg("career_exp_base_trade", 60) * 0.5), "insurance")
                 rtip = self._gain_career_resource(user, "insurance_agent", max(2, cnt)) if cid == "insurance_agent" else self._gain_career_resource(user, "merchant", 1)
                 self._save_user_data(gid, uid, user)
+                if iid in ("120", "121") and cid != "insurance_agent":
+                    best_ouid, best_ud, best_rate = None, None, 0.0
+                    for ouid, oud in (self.pet_data.get(gid) or {}).items():
+                        if str(ouid) == str(uid) or str(ouid).startswith("_") or not isinstance(oud, dict):
+                            continue
+                        if (oud.get("career") or {}).get("id") == "insurance_agent":
+                            crate = float(self._get_career_effects(oud).get("insurance_commission_rate", 0.0) or 0.0)
+                            if crate > best_rate:
+                                best_rate, best_ouid, best_ud = crate, str(ouid), oud
+                    if best_ouid and best_ud and best_rate > 0:
+                        comm = int(total * min(0.5, best_rate))
+                        if comm > 0:
+                            best_ud["coins"] = int(best_ud.get("coins", 0) or 0) + comm
+                            self._inc_career_task_progress(best_ud, "insurance_sold")
+                            self._gain_career_resource(best_ud, "policy_network", max(2, cnt))
+                            self._save_user_data(gid, best_ouid, best_ud)
+                            self._pending_notifications.setdefault(self._notification_key(best_ouid), []).append(
+                                f"💼 玩家 {uid} 购买了【{item['name']}】，你获得保险佣金 +{comm} 金币！"
+                            )
                 lines = [f"🏥 购买成功！{item['name']} 已激活，有效期 {days} 天。", f"💸 花费：{total} 金币", self._format_amount_change(cb, user["coins"], "💵 余额")]
                 yield event.plain_result(self._finish_career_lines(lines, user, "trade", ctip, rtip)); return
             inv = user.setdefault("inventory", {})
@@ -467,7 +486,7 @@ class LifeAssetsMixin:
             for _ in range(cnt):
                 if random.random() < 0.3: val += int(val * 1.0); ok += 1
                 else: val -= int(val * 0.5); fail += 1
-            val = max(1, val); pd["value"] = val; self._save_user_data(gid, pid, pd)
+            val = max(1, val); pd["value"] = val; self._sync_pet_evolution_state(pd); self._save_user_data(gid, pid, pd)
             chg = val - old
             return f"💉 对 {pd.get('nickname') or f'宠物{pid}'} 进行了 {cnt} 次基因改造...\n✅ 成功翻倍: {ok} 次\n❌ 失败变异: {fail} 次\n{'📈' if chg >= 0 else '📉'} 身价变化: {old} -> {val} ({chg:+})", True, None
         if iid == "108":
@@ -502,7 +521,23 @@ class LifeAssetsMixin:
                         msg = f"💉 使用了强效抗生素，{dn}已治愈！" if itype == "antibiotic" else f"💊 使用了{mi['name']}，{dn}已治愈！"
                 return msg or ("💉 使用了抗生素，但你并没有对应疾病。稀有药品浪费了..." if itype == "antibiotic" else f"💊 使用了{mi['name']}，但你并没有对应疾病，浪费了。"), True, None
             if itype == "addictive_drug":
-                msg = f"💊 使用了{mi['name']}。"
+                self._update_fatigue(user)
+                fat_drop = {"306": 35, "307": 25, "308": 20}.get(iid, 15)
+                bfat = int(user.get("fatigue", 0) or 0)
+                user["fatigue"] = max(0, bfat - fat_drop)
+                actual_drop = bfat - user["fatigue"]
+                dis = self._ensure_disease_container(user)
+                relieved = []
+                for did in mi.get("pain_relief", []):
+                    if did in dis and int(dis[did].get("severity", 1) or 1) > 1:
+                        dis[did]["severity"] = int(dis[did].get("severity", 1) or 1) - 1
+                        relieved.append(f"{DISEASES.get(did, {}).get('name', did)}严重度降至 Lv.{dis[did]['severity']}")
+                parts = [f"💊 使用了{mi['name']}。"]
+                if actual_drop > 0:
+                    parts.append(f"😮‍💨 疲劳降低 {actual_drop}（当前 {user['fatigue']}）。")
+                if relieved:
+                    parts.append(f"🩹 缓解症状：{', '.join(relieved)}。")
+                msg = "".join(parts)
                 if random.random() < mi.get("addiction_chance", 0.1):
                     user.setdefault("diseases", {})["addiction"] = {"severity": 1, "since_ts": int(time.time())}
                     msg += "\n⚠️ 警告：出现药物依赖！你患上了【药物成瘾】，请尽快去医院戒毒！"
@@ -551,6 +586,55 @@ class LifeAssetsMixin:
             yield event.plain_result("🏥 医院系统未开启。"); return
         gid, uid = self._event_ctx(event)
         args = self._extract_command_args(event)
+        tid = self._extract_target(event)
+        if tid and tid != uid:
+            async with self._sorted_pair_locks(gid, uid, tid):
+                healer, patient = self._get_user_data(gid, uid), self._get_user_data(gid, tid)
+                self._ensure_career_profile(healer)
+                pdiseases = patient.get("diseases", {})
+                d_tokens = [a.lower() for a in args if a.lower() not in ("治疗", "挂号", "看病") and not a.isdigit()]
+                did = None
+                if d_tokens:
+                    darg = d_tokens[0]
+                    did = _DISEASE_ALIASES.get(darg) or (darg if darg in DISEASES else None)
+                    if not did or did not in DISEASES:
+                        yield event.plain_result("❌ 未知疾病，可选：感冒、发烧、骨折、成瘾、流血"); return
+                tn = patient.get("nickname") or await self._fetch_nickname(event, tid)
+                if not pdiseases:
+                    yield event.plain_result(f"✅ {tn} 很健康，无需治疗。"); return
+                if did and did not in pdiseases:
+                    yield event.plain_result(f"✅ {tn} 没有{DISEASES[did]['name']}，无需治疗。"); return
+                if not did:
+                    did = next(iter(pdiseases))
+                cost = self._calc_disease_cost(did, pdiseases[did])
+                heff, cid = self._get_career_effects(healer), (healer.get("career") or {}).get("id", "unemployed")
+                has_ins, ins_type = self._has_active_insurance(patient)
+                ins_mult = 0.4 if (has_ins and ins_type == "ppo") else (0.7 if (has_ins and ins_type == "hmo") else 1.0)
+                if cost > 0:
+                    cost = max(0, int(int(cost * ins_mult) * (1.0 - heff.get("doctor_treat_discount", 0.0))))
+                pcb = int(patient.get("coins", 0) or 0)
+                paid = min(pcb, cost)
+                patient["coins"] = max(0, pcb - paid)
+                self._cure_disease(patient, did)
+                hcb = int(healer.get("coins", 0) or 0)
+                share = 0
+                if cid == "doctor" and float(heff.get("heal_fee_share", 0.0) or 0.0) > 0 and cost > 0:
+                    share = int(cost * float(heff.get("heal_fee_share", 0.0) or 0.0))
+                    if share > 0:
+                        healer["coins"] = hcb + share
+                rtip = None
+                if cid == "doctor":
+                    self._inc_career_task_progress(healer, "heal_count")
+                    rtip = self._gain_career_resource(healer, "doctor", 4)
+                ctip = self._gain_career_exp(gid, uid, healer, 30, "heal")
+                self._save_user_data(gid, tid, patient)
+                self._save_user_data(gid, uid, healer)
+                lines = [f"✅ 已为 {tn} 完成{DISEASES[did]['name']}治疗！", f"💸 诊费：{cost} 金币（实扣 {paid}）"]
+                if share > 0:
+                    lines.append(f"🩺 账单大师医疗费分成 +{share} 金币！")
+                self._finish_career_lines(lines, healer, "heal", ctip, rtip)
+                yield event.plain_result("\n".join(lines))
+                return
         async with session_lock_manager.acquire_lock(f"pet_market_{gid}_{uid}"):
             user = self._get_user_data(gid, uid)
             diseases = user.get("diseases", {})
@@ -579,8 +663,31 @@ class LifeAssetsMixin:
             if cost > 0:
                 cost = max(0, int(int(int(int(cost * ins_mult) * (1.0 - eff.get("medical_cost_reduce", 0.0))) * (1.0 - eff.get("doctor_treat_discount", 0.0))) * smods.get("cost_mult", 1.0)))
             cb = user.get("coins", 0)
-            if cb < cost:
-                yield event.plain_result(f"❌ 治疗{DISEASES[did]['name']}需要 {cost} 金币，余额不足。"); return
+            if cb < cost and cost > 0:
+                debt_add = cost - cb
+                user["coins"] = 0
+                user["medical_debt"] = int(user.get("medical_debt", 0) or 0) + debt_add
+                self._cure_disease(user, did)
+                self._inc_career_task_progress(user, "heal_count")
+                drew = self._inc_daily_task_progress(gid, uid, user, "daily_heal_count", 1)
+                ctip = self._gain_career_exp(gid, uid, user, 30, "heal")
+                rtip = self._gain_career_resource(user, "medical_bankrupt" if cid == "medical_bankrupt" else "doctor", 4)
+                unlocked = []
+                if user["coins"] == 0 and user["medical_debt"] >= 10000:
+                    st = user.setdefault("achievement_stats", {})
+                    st["medical_bankrupt"] = int(st.get("medical_bankrupt", 0) or 0) + 1
+                    unlocked = self._check_hidden_career_unlock(user, gid, uid)
+                self._save_user_data(gid, uid, user)
+                lines = [
+                    f"✅ 已在医院完成{DISEASES[did]['name']}治疗！",
+                    f"💸 医疗费：{cost} 金币（余额不足，新增医疗欠债 +{debt_add}，当前欠债 {user['medical_debt']}）",
+                    self._format_amount_change(cb, user["coins"], "💵 余额"),
+                ]
+                if unlocked:
+                    lines.append(f"🔓 隐藏职业已解锁：{', '.join(HIDDEN_CAREERS.get(x, {}).get('name', x) for x in unlocked)}")
+                self._finish_career_lines(lines, user, "heal", ctip, rtip)
+                lines.extend(drew)
+                yield event.plain_result("\n".join(lines)); return
             user["coins"] -= cost
             if (reb := int(cost * eff.get("doctor_treat_refund", 0.0)) + int(cost * smods.get("refund_bonus", 0.0))) > 0:
                 user["coins"] += reb
@@ -621,25 +728,51 @@ class LifeAssetsMixin:
                 yield event.plain_result("❌ 该宠物不在你的列表中。"); return
             td = self._get_user_data(gid, tid); tn = td.get("nickname") or await self._fetch_nickname(event, tid)
             pdis = td.get("diseases", {})
-            if not pdis:
+            fid = td.get("evolution_form", "")
+            is_dark = fid in PET_DARK_FORM_IDS
+            corr = int(td.get("evolution_corruption", 0) or 0)
+            if not pdis and not is_dark and corr <= 0:
                 yield event.plain_result(f"✅ {tn} 很健康，无需治疗。"); return
-            cost = sum(self._calc_disease_cost(d, info) for d, info in pdis.items())
+            cost = sum(self._calc_disease_cost(d, info) for d, info in pdis.items()) if pdis else 0
             eff = self._get_career_effects(user)
             smods = self._get_career_status_modifiers(user, (user.get("career") or {}).get("id", "unemployed"), "heal")
             has_ins, ins_type = self._has_active_insurance(user)
             pet_ins_mult = 0.4 if (has_ins and ins_type == "ppo") else 1.0
-            cost = max(0, int(int(int(cost * pet_ins_mult) * (1.0 - eff.get("doctor_pet_treat_discount", 0.0))) * smods.get("cost_mult", 1.0)))
+            if cost > 0:
+                cost = max(0, int(int(int(cost * pet_ins_mult) * (1.0 - eff.get("doctor_pet_treat_discount", 0.0))) * smods.get("cost_mult", 1.0)))
+            purify_cost = 0
+            if is_dark or corr > 0:
+                purify_cost = int(2000 * pet_ins_mult)
+            total_cost = cost + purify_cost
             cb = user.get("coins", 0)
-            if cb < cost:
-                yield event.plain_result(f"❌ 治疗 {tn} 需要 {cost} 金币，余额不足。"); return
+            if cb < total_cost:
+                yield event.plain_result(f"❌ 治疗 {tn} 需要 {total_cost} 金币，余额不足。"); return
             cured = [DISEASES.get(d, {}).get("name", d) for d in list(pdis) if self._cure_disease(td, d) or True]
-            user["coins"] -= cost
-            if (reb := int(cost * eff.get("doctor_treat_refund", 0.0)) + int(cost * smods.get("refund_bonus", 0.0))) > 0:
+            user["coins"] -= total_cost
+            if (reb := int(total_cost * eff.get("doctor_treat_refund", 0.0)) + int(total_cost * smods.get("refund_bonus", 0.0))) > 0:
                 user["coins"] += reb
-            ctip = self._gain_career_exp(gid, uid, user, 24 + len(cured) * 8, "heal")
-            rtip = self._gain_career_resource(user, "doctor", max(4, len(cured) * 2))
+            purify_notes = []
+            if is_dark or corr > 0:
+                td["evolution_corruption"] = 0
+                td["evolution_fail_streak"] = 0
+                td["evolution_fail_count"] = 0
+                if is_dark:
+                    fc = self._get_evolution_form_config(fid)
+                    stage = (fc[0] if isinstance(fc, tuple) and fc else (fc.get("stage") if isinstance(fc, dict) else None)) or td.get("evolution_stage", "普通")
+                    norm_forms = [f["id"] for f in PET_EVOLUTION_FORMS.get(stage, []) if f["id"] not in PET_DARK_FORM_IDS]
+                    td["evolution_form"] = norm_forms[0] if norm_forms else ""
+                    self._sync_pet_evolution_state(td)
+                    self._unlock_pet_achievement(td, "light_return")
+                td["purify_count"] = int(td.get("purify_count", 0) or 0) + 1
+                self._unlock_pet_achievement(td, "purify_once")
+                if td["purify_count"] >= 3:
+                    self._unlock_pet_achievement(td, "purify_master")
+                purify_notes.append("✨ 已完成心理净化疗程（侵蚀清零" + ("，回归正常进化路线" if is_dark else "") + "）")
+            ctip = self._gain_career_exp(gid, uid, user, 24 + len(cured) * 8 + (16 if purify_notes else 0), "heal")
+            rtip = self._gain_career_resource(user, "doctor", max(4, len(cured) * 2 + (3 if purify_notes else 0)))
             self._save_user_data(gid, uid, user); self._save_user_data(gid, tid, td)
-            lines = [f"✅ 已带 {tn} 完成治疗！治愈：{', '.join(cured)}", f"💸 医疗费：{cost} 金币" + (f"（返现 {reb}）" if reb > 0 else ""), self._format_amount_change(cb, user["coins"], "💵 余额")]
+            head_txt = f"✅ 已带 {tn} 完成治疗！" + (f"治愈：{', '.join(cured)}" if cured else "") + (f"{'；' if cured else ''}{'；'.join(purify_notes)}" if purify_notes else "")
+            lines = [head_txt, f"💸 医疗费：{total_cost} 金币" + (f"（返现 {reb}）" if reb > 0 else ""), self._format_amount_change(cb, user["coins"], "💵 余额")]
             yield event.plain_result(self._finish_career_lines(lines, user, "heal", ctip, rtip))
 
     async def medical_repay(self, event: AstrMessageEvent):
@@ -774,6 +907,8 @@ class LifeAssetsMixin:
             async with session_lock_manager.acquire_lock(f"pet_market_{gid}_{uid}"):
                 user = self._get_user_data(gid, uid)
                 if tid not in user.get("pets", []): yield event.plain_result("❌ 只能让自己的宠物报名。"); return
+                if tid in contest.setdefault("entries", {}):
+                    yield event.plain_result("❌ 该宠物今天已经报名参赛，无需重复报名。"); return
                 score = self._calc_pet_contest_score(gid, user, tid, ctype)
                 contest.setdefault("entries", {})[tid] = {"owner_id": uid, "score": score, "votes": 0}
                 rews = self._inc_pet_commission_progress(gid, uid, user, "pet_contest_count", 1)

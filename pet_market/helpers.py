@@ -28,6 +28,7 @@ _CAREER_STATUS_LABELS: Dict[str, Tuple[str, str]] = {
     "merchant": ("金字招牌", "口碑低迷"), "doctor": ("名医坐镇", "门可罗雀"), "worker": ("季度冲刺", "绩效低迷"),
     "smuggler": ("路线过热", "线路生疏"), "broker": ("明星顾问", "信任危机"), "collector": ("馆藏名家", "眼力失准"),
     "insurance_agent": ("金牌保代", "客源流失"), "tamer": ("万物亲和", "兽缘低迷"), "gambler": ("手气正热", "霉运缠身"),
+    "wall_street_wolf": ("资本狂潮", "资金冰点"),
     "phoenix": ("浴火回响", "余烬黯淡"), "beggar_king": ("街头王气", "人情冷暖"), "medical_bankrupt": ("苦尽甘来", "债压难行"),
 }
 _CAREER_RESOURCE_EFFECTS = {
@@ -40,6 +41,7 @@ _CAREER_RESOURCE_EFFECTS = {
     "insurance_agent": ((("insurance_sale_discount", 0.08), ("insurance_sale_rebate", 0.05), ("shift_salary_bonus", 0.04)), (), (("insurance_sale_discount", 0.03),), ()),
     "tamer": ((("pet_escape_bonus", 0.06), ("train_loss_reduce", 0.08), ("work_fit_bonus", 0.03)), (("pet_fatigue_reduce", 0.06),), (), ()),
     "gambler": ((("casino_odds_bonus", 0.05), ("work_fit_bonus", 0.02)), (), (("casino_odds_bonus", 0.02),), ()),
+    "wall_street_wolf": ((("invest_return_bonus", 0.07), ("shift_salary_bonus", 0.04), ("intel_profit_bonus", 0.03)), (), (("invest_return_bonus", 0.02),), (("invest_fee_mult", 0.82, 0.12),)),
     "phoenix": ((("work_fit_bonus", 0.05), ("injury_cooldown_reduce", 0.06)), (), (), ()),
     "beggar_king": ((("work_income_bonus", 0.08), ("shift_attendance_bonus", 0.06)), (), (), (("transfer_fee_mult", 0.8, 0.1),)),
     "medical_bankrupt": ((("medical_cost_reduce", 0.08), ("medical_debt_payment_bonus", 0.12), ("work_income_bonus", 0.04)), (), (("work_income_bonus", 0.02),), ()),
@@ -51,6 +53,7 @@ _EFFECT_SUMMARY_SPECS = (
     ("smuggle_profit_bonus", "走私售价", "+"), ("prison_escape_bonus", "越狱成功率", "+"), ("prison_labor_reduce_bonus", "劳动减刑", "+"),
     ("prison_assassinate_bonus", "监狱行刺", "+"), ("prison_assassinate_exposure_reduce", "行刺暴露", "-"), ("medical_cost_reduce", "医疗费用", "-"),
     ("medical_debt_payment_bonus", "医疗还债", "+"), ("invest_return_bonus", "投资收益", "+"), ("invest_fee_mult", "投资手续费", "m"),
+    ("intel_discount", "情报折扣", "+"), ("intel_profit_bonus", "择时盈利", "+"), ("bookkeeping_power_bonus", "做账遮蔽", "+"), ("anti_corruption_resist", "反贪抵抗", "+"),
     ("transfer_fee_mult", "转账手续费", "m"), ("casino_odds_bonus", "赌场赔率", "+"), ("casino_inspect_success_bonus", "验牌成功率", "+"),
     ("casino_dealer_revenge_fracture_reduce", "庄家报复骨折", "-"), ("pet_escape_bonus", "宠物逃跑", "+"), ("search_success_bonus", "搜查成功率", "+"),
     ("search_reward_bonus", "搜查奖金", "+"), ("informant_capacity_bonus", "线人容量", "i"), ("informant_maintain_discount", "线人维护费", "-"),
@@ -66,7 +69,7 @@ _EFFECT_HINT_SIMPLE = {
     "jail": (("jail_time_mult", "刑期减免", "m0"),), "rob": (("rob_success_bonus", "成功率", "+"),),
     "prison_escape": (("prison_escape_bonus", "越狱", "+"),), "prison_labor": (("prison_labor_reduce_bonus", "减刑", "+"),),
     "transfer": (("transfer_fee_mult", "手续费", "m"),), "casino": (("casino_odds_bonus", "赔率", "+"),),
-    "pet_escape": (("pet_escape_bonus", "逃跑", "+"),), "trade": (("trade_value_crit_bonus", "购买暴击", "+"),),
+    "pet_escape": (("pet_escape_bonus", "逃跑", "+"),), "trade": (("trade_value_crit_bonus", "购买暴击", "+"), ("bookkeeping_power_bonus", "做账遮蔽", "+")),
 }
 _EFFECT_HINT_GROUPED = {
     "smuggle": ("走私", ("smuggle_success_bonus", "smuggle_profit_bonus"), (("smuggle_success_bonus", "成功率", "+"), ("smuggle_profit_bonus", "售价", "+"), ("smuggle_trade_detection_reduce", "监控", "-"))),
@@ -352,6 +355,7 @@ class HelpersMixin:
                 ("insurance_agent", "trade"): ({"cost_mult": 0.96, "rebate_bonus": 0.03}, {"cost_mult": 1.02}, {}), ("insurance_agent", "work"): ({"income_mult": 1.04}, {"income_mult": 0.97}, {"income_mult": 1.0}),
                 ("tamer", "train"): ({"success_bonus": 0.05, "loss_mult": 0.9}, {"success_bonus": -0.03, "loss_mult": 1.08}, {}), ("tamer", "work"): ({"income_mult": 1.03}, {"income_mult": 0.97}, {"income_mult": 1.0}),
                 ("gambler", "gamble"): ({"reward_mult": 1.05}, {"reward_mult": 0.95}, {"reward_mult": 1.0}), ("gambler", "work"): ({"income_mult": 1.02}, {"income_mult": 0.98}, {"income_mult": 1.0}),
+                ("wall_street_wolf", "invest"): ({"profit_mult": 1.07, "fee_mult": 0.94}, {"profit_mult": 0.97, "fee_mult": 1.03}, {}), ("wall_street_wolf", "work"): ({"income_mult": 1.05}, {"income_mult": 0.97}, {"income_mult": 1.0}),
                 ("phoenix", "work"): ({"income_mult": 1.04, "fatigue_mult": 0.96}, {"income_mult": 0.98}, {}),
                 ("beggar_king", "work"): ({"income_mult": 1.05}, {"income_mult": 0.96}, {"income_mult": 1.0}), ("beggar_king", "trade"): ({"rebate_bonus": 0.02}, {"cost_mult": 1.02}, {}),
                 ("medical_bankrupt", "heal"): ({"cost_mult": 0.94, "refund_bonus": 0.02}, {"cost_mult": 1.03}, {}), ("medical_bankrupt", "work"): ({"income_mult": 1.04}, {"income_mult": 0.97}, {"income_mult": 1.0}),
@@ -427,7 +431,17 @@ class HelpersMixin:
         if not isinstance(prog, dict): prog = user_data["career_task_progress"] = {}
         try: d = int(delta)
         except (TypeError, ValueError, OverflowError): d = 0
-        prog[task_type] = max(0, _nonneg_int(prog.get(task_type, 0)) + d)
+        prev = _nonneg_int(prog.get(task_type, 0))
+        cur = prog[task_type] = max(0, prev + d)
+        self._ensure_career_profile(user_data)
+        c = user_data["career"]
+        cid, lv = c.get("id", "unemployed"), int(c.get("level", 1) or 1)
+        tcfg = CAREER_PROMOTION_TASKS.get(cid, {}).get(10)
+        if lv >= 10 and tcfg and tcfg.get("task_type") == task_type:
+            tgt = int(tcfg.get("target", 0) or 0)
+            if prev < tgt <= cur and not c.get("promotion_bonus_claimed"):
+                c["promotion_bonus_claimed"] = True
+                c["skill_points"] = int(c.get("skill_points", 0) or 0) + 1
 
     def _get_shift_config(self, career_id: str) -> Dict: return CAREER_SHIFT_CONFIG.get(career_id, CAREER_SHIFT_CONFIG["default"])
     def _is_on_shift(self, user_data: Dict) -> bool: return int(user_data.get("shift_start", 0) or 0) > 0
@@ -612,7 +626,7 @@ class HelpersMixin:
             c["exp"] -= req; lv += 1; c["level"] = lv
             sp = 1 + CAREER_SKILLPOINT_BONUS.get(lv, 0) + (1 if lv == 10 else 0)
             if lv == 10 and tcfg and user_data.get("career_task_progress", {}).get(tcfg["task_type"], 0) >= tcfg["target"]:
-                sp += 1; lmsgs.append("🎖️ 晋升挑战已完成，额外技能点 +1")
+                sp += 1; c["promotion_bonus_claimed"] = True; lmsgs.append("🎖️ 晋升挑战已完成，额外技能点 +1")
             c["skill_points"] = c.get("skill_points", 0) + sp; lmsgs.append(f"⬆️ 达到 Lv.{lv}，技能点 +{sp}")
         c["title"] = self._career_title_for_level(cid, lv)
         tip = f"🎯 职业经验 +{gain} ({self._get_career_meta(cid)['name']} ×{aff:.1f})"
@@ -854,6 +868,10 @@ class HelpersMixin:
         if not user_data.get("illegal_software_active"): return None
         days = int(user_data.get("illegal_software_days_left", 0))
         if days <= 0: user_data["illegal_software_active"] = False; return None
+        today = _today_str()
+        if user_data.get("illegal_software_last_date") == today:
+            return None
+        user_data["illegal_software_last_date"] = today
         inc, tips = int(user_data.get("illegal_software_daily_income", 0)), []
         if inc > 0:
             user_data["coins"] = user_data.get("coins", 0) + inc; tips.append(f"💿 幽灵系统今日为你偷偷挖到了 {inc} 金币。")
@@ -1024,7 +1042,13 @@ class HelpersMixin:
     def _calculate_training_increase(self, pet_value: int) -> int: return self._tiered_value_curve(pet_value, random.randint(12, 28), 0.045, 0.015, 0.004)
     def _calculate_work_value_bonus(self, pet_value: int) -> int: return self._tiered_value_curve(pet_value, 8, 0.025, 0.008, 0.002)
     def _calculate_rob_success_rate(self, alv: int, tlv: int) -> float: return max(0.15, min(0.60, 0.3 + alv * 0.03 - tlv * 0.02))
-    def _get_evolution_form_config(self, form_id: str) -> Optional[Dict]: return PET_EVOLUTION_FORM_INDEX.get(form_id) if form_id else None
+    def _get_evolution_form_config(self, form_id: str) -> Optional[Dict]:
+        if not form_id: return None
+        entry = PET_EVOLUTION_FORM_INDEX.get(form_id)
+        if not entry: return None
+        if isinstance(entry, tuple) and len(entry) == 2 and isinstance(entry[1], dict):
+            return {**entry[1], "stage": entry[0]}
+        return entry if isinstance(entry, dict) else None
 
     def _ensure_pet_evolution_profile(self, user_data: Dict):
         st = str(user_data.get("evolution_stage", "普通") or "普通").strip()
@@ -1053,6 +1077,14 @@ class HelpersMixin:
         pd = user_data.get("evolution_pending_stage", "")
         if pd and pd != st: user_data["evolution_pending_stage"] = ""
         elif st in PET_EVOLUTION_FORMS and not user_data.get("evolution_form"): user_data["evolution_pending_stage"] = st
+        fid = user_data.get("evolution_form", "")
+        if fid in PET_DARK_FORM_IDS:
+            self._unlock_pet_achievement(user_data, "dark_awakening")
+            cur_fc = self._get_evolution_form_config(fid)
+            if (cur_fc or {}).get("stage") == "传说":
+                self._unlock_pet_achievement(user_data, "dark_overlord")
+        if int(user_data.get("evolution_corruption", 0) or 0) >= 5:
+            self._unlock_pet_achievement(user_data, "corruption_5")
 
     def _get_pet_progression_modifiers(self, pet_data: Dict) -> Dict[str, float]:
         self._ensure_pet_evolution_profile(pet_data); st = pet_data.get("evolution_stage", "普通"); wb, tb = self._get_evolution_bonuses(st)
@@ -1126,12 +1158,18 @@ class HelpersMixin:
     def _get_bond(self, master_data: Dict, pet_id: str) -> int: return _nonneg_int(self._get_user_bond_map(master_data).get(str(pet_id), 0))
 
     def _change_bond(self, master_data: Dict, pet_id: str, delta: int) -> int:
-        bm = self._get_user_bond_map(master_data); cur = bm[str(pet_id)] = max(0, min(100, _nonneg_int(bm.get(str(pet_id), 0)) + int(delta))); return cur
+        bm = self._get_user_bond_map(master_data); cur = bm[str(pet_id)] = max(0, min(100, _nonneg_int(bm.get(str(pet_id), 0)) + int(delta)))
+        if cur >= 80:
+            for gid, gdata in (self.pet_data or {}).items():
+                if isinstance(gdata, dict) and isinstance(gdata.get(str(pet_id)), dict):
+                    self._unlock_pet_achievement(gdata[str(pet_id)], "bond_80")
+        return cur
 
     def _record_pet_story(self, pet_data: Dict, tag: str):
         self._ensure_pet_social_profile(pet_data); tags = pet_data.setdefault("pet_story_tags", [])
         if tag not in tags: tags.append(tag)
         if len(tags) > 12: pet_data["pet_story_tags"] = tags[-12:]
+        if len(tags) >= 4: self._unlock_pet_achievement(pet_data, "story_legend")
         self._record_pet_event(pet_data, f"经历 · {tag}", event_type="story")
 
     def _record_pet_event(self, pet_data: Dict, text: str, date_text: Optional[str] = None, event_type: str = "story"):

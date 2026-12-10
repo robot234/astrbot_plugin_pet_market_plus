@@ -140,6 +140,10 @@ class FinanceMixin:
                 yield event.plain_result(f"🚨 因短时间内对同一标的频繁操作，你被调查并罚款 {fine} 金币，入狱 12 小时。")
                 return
             self._set_cooldown(user, "market_trade")
+            if (user.get("career") or {}).get("id") == "wall_street_wolf":
+                self._gain_career_resource(user, "wall_street_wolf", max(2, amount // 1000 + 2))
+                self._inc_career_task_progress(user, "wolf_capital_ops")
+                self._record_shift_career_action(user, "finance")
             tip = await self._post_invest_feedback(event, group_id, user_id, user, max(1, amount // 200), max(1, amount // 1000 + 1), f"跟着主人研究 {data['name']} 的买入时机")
             self._save_user_data(group_id, user_id, user)
             pnote = "\n🔒 监狱秘密渠道交易，所得需扣除上供金。" if in_prison else ""
@@ -202,6 +206,24 @@ class FinanceMixin:
             eff = self._get_career_effects(user)
             smods = self._get_career_status_modifiers(user, (user.get("career") or {}).get("id", "unemployed"), "invest")
             pbonus = profit * (1.0 + eff.get("invest_return_bonus", 0.0)) * smods.get("profit_mult", 1.0)
+            now_sell = int(time.time())
+            sig_mult = 1.0
+            sig_notes = []
+            itip = user.get("insider_tip")
+            if isinstance(itip, dict) and itip.get("code") == code and int(itip.get("until", 0) or 0) > now_sell and profit > 0:
+                sig_mult += 0.06
+                sig_notes.append("内线消息择时 +6%")
+            ar = user.get("analyst_report")
+            if isinstance(ar, dict) and ar.get("code") == code and int(ar.get("until", 0) or 0) > now_sell and profit > 0:
+                sig_mult += 0.03
+                sig_notes.append("分析师报告择时 +3%")
+            if sig_mult > 1.0 and profit > 0:
+                intel_bonus = float(eff.get("intel_profit_bonus", 0.0) or 0.0)
+                if intel_bonus > 0:
+                    sig_mult += intel_bonus
+                    sig_notes.append(f"择时盈利加成 +{round(intel_bonus * 100, 1):g}%")
+            if sig_mult > 1.0:
+                pbonus *= sig_mult
             club_fee_red = self._get_club_bonuses(group_id, user).get("market_fee_reduce", 0.0)
             tribute = int(pbonus * float(self.config.get("prison_stock_tribute_rate", 0.2)) * (1.0 - club_fee_red)) if jailed and pbonus > 0 else 0
             payout = int(cb + pbonus) - tribute
@@ -211,14 +233,19 @@ class FinanceMixin:
             if h["shares"] < 0.0001:
                 del holdings[code]
             self._inc_career_task_progress(user, "invest_sell")
+            if (user.get("career") or {}).get("id") == "wall_street_wolf":
+                self._gain_career_resource(user, "wall_street_wolf", max(2, int(abs(profit)) // 500 + 2))
+                self._inc_career_task_progress(user, "wolf_capital_ops")
+                self._record_shift_career_action(user, "finance")
             d_rew = self._inc_daily_task_progress(group_id, user_id, user, "daily_invest_sell", 1) + self._inc_daily_task_progress(group_id, user_id, user, "daily_leisure_count", 1)
             self._set_cooldown(user, "market_trade")
             tip = await self._post_invest_feedback(event, group_id, user_id, user, max(1, int(abs(profit)) // 200), max(1, int(abs(profit)) // 500 + 1), f"跟着主人复盘 {inst['name']} 的卖出收益")
             self._save_user_data(group_id, user_id, user)
             pnote = f"\n🔒 监狱上供金已扣除 {tribute} 金币。" if tribute else ""
+            signote = f"\n📡 情报加成：{'、'.join(sig_notes)}" if sig_notes else ""
             cnote = f"\n⏰ 下次交易需等待 {cd_sec // 3600} 小时。" if cd_sec >= 3600 else ""
             dsuf = ("\n" + "\n".join(d_rew)) if d_rew else ""
-            yield event.plain_result(f"✅ 卖出成功！\n📄 产品：{inst['name']}\n💰 获得资金：{payout} 金币\n📈 盈亏：{pbonus:+.0f} 金币{self._format_career_effects_hint(user, 'invest')}\n{self._format_amount_change(before, user['coins'], '💵 余额')}{pnote}{cnote}{tip}{dsuf}")
+            yield event.plain_result(f"✅ 卖出成功！\n📄 产品：{inst['name']}\n💰 获得资金：{payout} 金币\n📈 盈亏：{pbonus:+.0f} 金币{self._format_career_effects_hint(user, 'invest')}\n{self._format_amount_change(before, user['coins'], '💵 余额')}{pnote}{signote}{cnote}{tip}{dsuf}")
 
     async def my_notifications(self, event: AstrMessageEvent):
         key = self._notification_key(str(event.get_sender_id()))
@@ -341,16 +368,26 @@ class FinanceMixin:
         if not code:
             yield event.plain_result("❌ 未找到该代码。")
             return
-        price = int(self.config.get("market_analyst_report_price", 500))
+        base_price = int(self.config.get("market_analyst_report_price", 500))
         async with session_lock_manager.acquire_lock(f"pet_market_{gid}_{uid}"):
             user = self._get_user_data(gid, uid)
+            eff = self._get_career_effects(user)
+            disc = min(0.5, max(0.0, float(eff.get("intel_discount", 0.0) or 0.0)))
+            price = max(1, int(round(base_price * (1.0 - disc))))
             if user.get("coins", 0) < price:
                 yield event.plain_result(f"❌ 余额不足，报告价格 {price} 金币。")
                 return
             user["coins"] -= price
             acc = random.random() < random.uniform(float(self.config.get("market_analyst_accuracy_min", 0.4)), float(self.config.get("market_analyst_accuracy_max", 0.6)))
             direction = "涨" if random.random() < 0.5 else "跌"
-            user["analyst_report"] = {"code": code, "direction": direction, "accurate": acc, "until": int(time.time()) + 3600}
+            dir_code = "up" if direction == "涨" else "down"
+            user["analyst_report"] = {"code": code, "direction": dir_code, "accurate": acc, "until": int(time.time()) + 3600}
+            if acc and hasattr(self.market_manager, "register_signal_bias"):
+                self.market_manager.register_signal_bias(code, dir_code, 0.018)
+            if (user.get("career") or {}).get("id") == "wall_street_wolf":
+                self._gain_career_resource(user, "wall_street_wolf", 2)
+                self._inc_career_task_progress(user, "wolf_capital_ops")
+                self._record_shift_career_action(user, "finance")
             self._save_user_data(gid, uid, user)
         yield event.plain_result(f"📊 分析师报告：{code} 下一期预计{direction}（准确率约40-60%）。1小时内有效。")
 
@@ -367,10 +404,13 @@ class FinanceMixin:
         if not code:
             yield event.plain_result("❌ 未找到该代码。")
             return
-        price = int(self.config.get("market_insider_price", 2000))
+        base_price = int(self.config.get("market_insider_price", 2000))
         jail_h = int(self.config.get("market_insider_jail_hours", 48))
         async with session_lock_manager.acquire_lock(f"pet_market_{gid}_{uid}"):
             user = self._get_user_data(gid, uid)
+            eff = self._get_career_effects(user)
+            disc = min(0.5, max(0.0, float(eff.get("intel_discount", 0.0) or 0.0)))
+            price = max(1, int(round(base_price * (1.0 - disc))))
             if user.get("coins", 0) < price:
                 yield event.plain_result(f"❌ 余额不足，内线价格 {price} 金币。")
                 return
@@ -391,9 +431,20 @@ class FinanceMixin:
                 return
             pred = self.market_manager.simulate_single_update(code)
             direction = pred or ("涨" if random.random() < 0.5 else "跌")
+            accurate = True
             if pred and random.random() > random.uniform(float(self.config.get("market_insider_accuracy_min", 0.7)), float(self.config.get("market_insider_accuracy_max", 0.9))):
                 direction = "跌" if direction == "涨" else "涨"
-            user["insider_tip"] = {"code": code, "direction": direction, "until": int(time.time()) + 3600}
+                accurate = False
+            elif random.random() >= 0.9:
+                accurate = False
+            dir_code = "up" if direction == "涨" else "down"
+            user["insider_tip"] = {"code": code, "direction": dir_code, "accurate": accurate, "until": int(time.time()) + 3600}
+            if accurate and hasattr(self.market_manager, "register_signal_bias"):
+                self.market_manager.register_signal_bias(code, dir_code, 0.03)
+            if (user.get("career") or {}).get("id") == "wall_street_wolf":
+                self._gain_career_resource(user, "wall_street_wolf", 3)
+                self._inc_career_task_progress(user, "wolf_capital_ops")
+                self._record_shift_career_action(user, "finance")
             self._save_user_data(gid, uid, user)
         yield event.plain_result(f"📞 内线消息：{code} 下次更新将{direction}。（准确率约70%-90%，但有30%被出卖风险）")
 
@@ -406,24 +457,32 @@ class FinanceMixin:
             user = self._get_user_data(gid, uid)
             self._ensure_career_profile(user)
             cid = user["career"].get("id", "unemployed")
-            if cid not in ("merchant", "broker"):
-                yield event.plain_result("❌ 只有商人或经纪人职业才能做账。")
+            if cid not in ("merchant", "broker", "wall_street_wolf"):
+                yield event.plain_result("❌ 只有商人、经纪人或华尔街之狼职业才能做账。")
                 return
             in_cd, rem = self._check_cooldown(user, "bookkeeping_cover", 10800)
             if in_cd:
                 yield event.plain_result(self._format_cooldown_reminder(rem, f"📚 做账冷却中，剩余 {max(1, rem // 60)} 分钟。"))
                 return
-            cost = max(200, int((1200 if cid == "broker" else 900) * self._get_career_effects(user).get("invest_fee_mult", 1.0)))
+            eff = self._get_career_effects(user)
+            cost = max(200, int((1200 if cid in ("broker", "wall_street_wolf") else 900) * eff.get("invest_fee_mult", 1.0)))
             if user.get("coins", 0) < cost:
                 yield event.plain_result(f"❌ 做账需要 {cost} 金币，当前余额不足。")
                 return
-            dur, before = (5400 if cid == "broker" else 4200), user.get("coins", 0)
+            power_mult = 1.0 + max(0.0, float(eff.get("bookkeeping_power_bonus", 0.0) or 0.0))
+            dur, before = int((5400 if cid in ("broker", "wall_street_wolf") else 4200) * power_mult), user.get("coins", 0)
             user["coins"] -= cost
             user["bookkeeping_until"] = int(time.time()) + dur
+            user["bookkeeping_power"] = round(power_mult, 4)
             self._set_cooldown(user, "bookkeeping_cover")
-            rtip = self._gain_career_resource(user, "broker" if cid == "broker" else "merchant", 3)
+            if cid == "wall_street_wolf":
+                rtip = self._gain_career_resource(user, "wall_street_wolf", 4)
+                self._inc_career_task_progress(user, "wolf_capital_ops")
+                self._record_shift_career_action(user, "finance")
+            else:
+                rtip = self._gain_career_resource(user, "broker" if cid == "broker" else "merchant", 3)
             self._save_user_data(gid, uid, user)
-            fl = self._get_career_status_flavor(user, cid, "invest" if cid == "broker" else "trade")
+            fl = self._get_career_status_flavor(user, cid, "invest" if cid in ("broker", "wall_street_wolf") else "trade")
             msg = f"📚 你整理并遮蔽了近期账目，接下来 {dur // 60} 分钟内更不容易被反贪调查直接坐实。\n💸 花费：{cost} 金币\n{self._format_amount_change(before, user['coins'], '💵 余额')}"
             if rtip:
                 msg += f"\n{rtip}"

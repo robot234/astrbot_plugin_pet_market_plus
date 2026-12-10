@@ -59,12 +59,23 @@ class PetsMixin:
         self._save_user_data(group_id, user_id, user_data)
         return hours
 
+    def _release_pet_equipment(self, master_data: dict, pet_id: str) -> None:
+        eq_map = self._get_user_pet_equipment(master_data)
+        slots = eq_map.pop(str(pet_id), None)
+        if isinstance(slots, dict):
+            inv = master_data.setdefault("inventory", {})
+            for iid in slots.values():
+                if iid:
+                    sid = str(iid)
+                    inv[sid] = int(inv.get(sid, 0) or 0) + 1
+
     def _transfer_pet_ownership(self, group_id: str, user_id: str, target_id: str, user_data: dict, target_data: dict, *, sale_price: int, val_inc: int, bond_delta: int, story: str, event_text: str):
         self._inc_career_task_progress(user_data, "trade_count")
         daily = self._inc_daily_task_progress(group_id, user_id, user_data, "daily_trade_count", 1)
         old_master, old_data = target_data.get("master", ""), None
         if old_master:
             old_data = self._get_user_data(group_id, old_master)
+            self._release_pet_equipment(old_data, target_id)
             if sale_price > 0:
                 old_data["coins"] = old_data.get("coins", 0) + sale_price
             if target_id in old_data.get("pets", []):
@@ -316,6 +327,7 @@ class PetsMixin:
                     refund_basis, basis_note = 0, "无可退购入成本"
                 refund_rate = max(0.0, min(1.0, self._cfg_float("release_refund_rate", 0.3)))
                 refund = calculate_release_refund(pet_value, refund_basis, refund_rate)
+                self._release_pet_equipment(user_data, target_id)
                 user_data["coins"] = user_data.get("coins", 0) + refund
                 user_data["pets"].remove(target_id)
                 target_data["master"] = ""

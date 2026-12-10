@@ -23,14 +23,15 @@ _CAREER_GUIDE: Dict[str, Tuple[str, str, str, str]] = {
     "police": ("执法控制职业，靠线人、布控和扫黑掌握节奏。", "无固定资源", "/收为线人、/布控 @目标、/扫黑 @目标", "先 /收为线人 或 /打探情报，再用 /布控 @目标 或 /搜查。"),
     "smuggler": ("黑市经营职业，高收益但要管理侦查风险。", "路线熟练", "/违禁品市场、/走私、/反侦查", "先 /反侦查，再跑 /走私 或 /走私交易，别让线路太热。"),
     "doctor": ("治疗与续航职业，坐诊和救治会持续反哺成长。", "诊所声望", "/医院、/治疗宠物、/打工类型", "去 /医院、/治疗宠物 或做医疗类工作，把声望抬起来。"),
-    "insurance_agent": ("稳健经营职业，围绕保单与返佣慢慢滚利。", "保单网络", "/购买保险、/职业、/职业技能", "围绕 /购买保险 和稳健经营，把保单网络养起来。"),
+    "insurance_agent": ("稳健经营职业，围绕保单与返佣慢慢滚利。", "保单网络", "/购买道具 120、/职业、/职业技能", "围绕 /购买道具 120 和稳健经营，把保单网络养起来。"),
+    "wall_street_wolf": ("资本操盘职业，靠金融买卖、情报套利与离岸做账滚大盘子。", "资本热度", "/金融市场、/买入、/卖出、/做账", "去 /金融市场、/买入、/卖出 或 /做账，把资本热度拉升至资本狂潮。"),
     "phoenix": ("逆风续航职业，越疲惫越讲究恢复和回气。", "余烬共鸣", "/打工、/上班、/下班", "用 /打工 和 /上班 维持续航，慢慢把余烬共鸣拉高。"),
     "beggar_king": ("街头经营职业，靠低谷翻盘和人情节奏成长。", "街头威望", "/签到、/打工、/上班", "靠 /签到、/打工、/上班 维持街头威望和翻盘节奏。"),
-    "medical_bankrupt": ("生存反击职业，在债务和治疗之间艰难滚动。", "生存余裕", "/医院、/还医疗债务、/打工", "在 /医院、/还医疗债务、/打工 之间平衡现金流。"),
+    "medical_bankrupt": ("生存反击职业，在债务和治疗之间艰难滚动。", "生存余裕", "/医院、/还医疗债、/打工", "在 /医院、/还医疗债、/打工 之间平衡现金流。"),
 }
 _TASK_REC_OVERRIDE = {
     "collector": "/赌石、/职业技能、/打工类型", "unemployed": "/打工、/职业列表、/选择职业",
-    "police": "/收为线人、/打探情报、/布控 @目标", "insurance_agent": "/购买保险、/职业技能、/职业",
+    "police": "/收为线人、/打探情报、/布控 @目标", "insurance_agent": "/购买道具 120、/职业技能、/职业",
 }
 _HIDDEN_HINTS = {
     "phoenix": "建议多观察：欠债重开失败次数、疲劳与上班续航。",
@@ -41,12 +42,13 @@ _WORK_TYPE_RESOURCES = {
     "merchant_stall": ("merchant", False), "doctor_clinic": ("doctor", False), "smuggler_run": ("smuggler", True),
     "broker_advisor": ("broker", False), "collector_appraisal": ("collector", False),
     "insurance_sales": ("insurance_agent", False), "tamer_care": ("tamer", False),
+    "wolf_roadshow": ("wall_street_wolf", False),
 }
 _CAREER_WORK_RESOURCES = {"gambler": True, "phoenix": True, "beggar_king": False, "medical_bankrupt": False, "worker": False}
 _SHIFT_RESOURCES = {
     "worker": (4, 2, True), "doctor": (3, 1, False), "merchant": (3, 1, False), "smuggler": (3, 1, False),
     "broker": (3, 1, False), "collector": (2, 1, False), "insurance_agent": (3, 1, False), "tamer": (2, 1, False),
-    "gambler": (2, 1, False), "phoenix": (3, 1, False), "beggar_king": (2, 1, False), "medical_bankrupt": (3, 1, False),
+    "gambler": (2, 1, False), "wall_street_wolf": (3, 1, True), "phoenix": (3, 1, False), "beggar_king": (2, 1, False), "medical_bankrupt": (3, 1, False),
 }
 
 
@@ -317,9 +319,10 @@ class WorkCareerMixin:
 
     def _calc_work_fatigue_gains(self, group_id: str, user_id: str, user_data: dict, fatigue_mult: float, effects: dict, status_mods: dict) -> Tuple[int, int]:
         mult = 1.0 - max(0.0, min(0.5, float(effects.get("work_fatigue_reduce", 0.0) or 0.0)))
+        pet_red_mult = 1.0 - max(0.0, min(0.4, float(effects.get("pet_fatigue_reduce", 0.0) or 0.0)))
         smult = status_mods.get("fatigue_mult", 1.0)
-        pg = max(0, int(int(int(self._cfg("work_fatigue_gain_pet", 12) * fatigue_mult) * mult) * smult))
-        og = max(0, int(int(int(self._cfg("work_fatigue_gain_owner", 10) * fatigue_mult) * mult) * smult))
+        pg = max(0, int(int(int(self._cfg("work_fatigue_gain_pet", 12) * fatigue_mult) * mult * pet_red_mult) * smult))
+        og = max(0, int(int(int(self._cfg("work_fatigue_gain_owner", 10) * fatigue_mult) * mult * pet_red_mult) * smult))
         cboss = self._get_user_company_boss(group_id, user_data, user_id)
         company = self._get_company(group_id, cboss) if cboss else None
         if company and not company.get("paused_reason"):
@@ -455,6 +458,13 @@ class WorkCareerMixin:
         rtip = None
         if wt_spec := _WORK_TYPE_RESOURCES.get(wt_id):
             rtip = self._gain_career_resource(user_data, wt_spec[0], max(1, ok_cnt + (fail_cnt if wt_spec[1] else 0)))
+            if wt_id == "insurance_sales" and (user_data.get("career") or {}).get("id") == "insurance_agent" and total > 0:
+                ic_rate = min(0.4, max(0.0, float(effects.get("insurance_commission_rate", 0.0) or 0.0) * 0.5))
+                if ic_rate > 0:
+                    ibonus = int(total * ic_rate)
+                    if ibonus > 0:
+                        user_data["coins"] = int(user_data.get("coins", 0) or 0) + ibonus
+                        lines.append(f"💼 推销佣金加成 +{ibonus} 金币")
         elif (cur_cid := (user_data.get("career") or {}).get("id", "unemployed")) in _CAREER_WORK_RESOURCES:
             rtip = self._gain_career_resource(user_data, cur_cid, max(1, ok_cnt + (fail_cnt if _CAREER_WORK_RESOURCES[cur_cid] else 0)))
         if rtip:
@@ -561,6 +571,8 @@ class WorkCareerMixin:
                 mode_tip = "📌 在班期间可正常走私并累计出勤次数，下班时按在班时长结算工资与职业经验。"
             elif cid == "outlaw":
                 mode_tip = "📌 在班期间可正常抢劫与暗杀并累计出勤次数，下班时按在班时长结算工资与职业经验。"
+            elif cid == "wall_street_wolf":
+                mode_tip = "📌 在班期间买卖金融标的、购入情报或做账均可累计出勤次数，下班时按在班时长结算工资与职业经验。"
             else:
                 mode_tip = "📌 在班期间打工可享额外收益，下班时按在班时长结算工资与职业经验。"
             yield event.plain_result(
@@ -625,6 +637,8 @@ class WorkCareerMixin:
             count_line, action_tip = f"📋 在班期间出勤次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续走私并累计出勤奖，也可 /打工 拿在班加成。"
         elif shift_cid == "outlaw":
             count_line, action_tip = f"📋 在班期间出勤次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续抢劫或暗杀并累计出勤奖，也可 /打工 拿在班加成。"
+        elif shift_cid == "wall_street_wolf":
+            count_line, action_tip = f"📋 在班期间出勤次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续买卖金融标的、购入情报或做账并累计出勤奖，也可 /打工 拿在班加成。"
         else:
             count_line, action_tip = f"📋 在班期间打工次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续 /打工，吃到在班加成并累计全勤奖。"
         yield event.plain_result("\n".join([
