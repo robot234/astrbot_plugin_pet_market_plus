@@ -1,4 +1,4 @@
-"""AstrBot entrypoint for astrbot_plugin_pet_market (173 commands bound to __name__)."""
+"""AstrBot entrypoint for astrbot_plugin_pet_market_plus (173 commands bound to __name__)."""
 import asyncio
 import functools
 import importlib

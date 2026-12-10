@@ -10,13 +10,14 @@ from typing import Dict, Optional
 from astrbot.api import logger
 
 PLUGIN_DIR = os.path.dirname(os.path.dirname(__file__))
-PLUGIN_NAME = "astrbot_plugin_pet_market"
+PLUGIN_NAME = "astrbot_plugin_pet_market_plus"
+LEGACY_PLUGIN_NAME = "astrbot_plugin_pet_market"
 DATA_DIR = DATA_FILE = BACKUP_DIR = None
 COPYWRITING_FILE = os.path.join(PLUGIN_DIR, "resources", "data", "pet_copywriting.json")
 TRAIN_COPYWRITING_FILE = os.path.join(PLUGIN_DIR, "resources", "data", "train_copywriting.json")
 MENU_TEMPLATE = os.path.join(PLUGIN_DIR, "menu_template.html")
 PNG_GRACE_SECONDS = 300
-PNG_OWNER_PREFIX = "astrbot_pet_market"
+PNG_OWNER_PREFIX = "astrbot_pet_market_plus"
 _executor = ThreadPoolExecutor(max_workers=1)
 
 INITIAL_COINS = 150

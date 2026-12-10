@@ -121,12 +121,12 @@
 ### 全新安装
 1. 在 AstrBot 管理面板点击「安装插件」，输入本仓库地址：
    `https://github.com/robot234/astrbot_plugin_pet_market_plus`
-   （或将本仓库克隆至 AstrBot 的 `data/plugins/astrbot_plugin_pet_market/` 目录）
+   （或将本仓库克隆至 AstrBot 的 `data/plugins/astrbot_plugin_pet_market_plus/` 目录）
 2. 重启 AstrBot，在 WebUI 配置 `admin_uins`。
 3. 群聊发送 `/宠物菜单` 开始体验。
 
-### 从原版 / 旧版本平滑升级
-> 💡 **数据完全兼容**：为保证老群存档与 WebUI 配置零丢失，本改版保留内部插件标识 `astrbot_plugin_pet_market` 及默认存档目录 `data/plugin_data/astrbot_plugin_pet_market/`。覆盖升级时建议删除插件目录下旧的 `__pycache__` 和已废弃的 `relaxed_mode.py` 后**重启 AstrBot**（不要仅热重载）。
+### 从原版平滑迁移
+> 💡 **自动兼容老存档**：本插件使用独立标识 `astrbot_plugin_pet_market_plus`，通过 `StarTools.get_data_dir()` 隔离存放数据，不与原版插件冲突。首次启动若检测到原版 `astrbot_plugin_pet_market` 存档目录，会自动复制迁移全部数据至新目录（原目录完整保留）。升级时建议先卸载或移除旧版插件目录，再安装本插件并**重启 AstrBot**。
 
 ---
 

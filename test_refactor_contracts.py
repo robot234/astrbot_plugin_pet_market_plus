@@ -501,6 +501,36 @@ class TestRefactorContracts(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_plus_plugin_metadata_and_legacy_data_migration(self):
+        import yaml
+        from pet_market.storage import _migrate_legacy_data_dir_if_needed
+
+        self.assertEqual(self.main_mod.PLUGIN_NAME, "astrbot_plugin_pet_market_plus")
+        meta = yaml.safe_load((ROOT / "metadata.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(meta["name"], "astrbot_plugin_pet_market_plus")
+        self.assertEqual(meta["display_name"], "🐾 宠物市场改")
+        self.assertEqual(meta["category"], "entertainment")
+        self.assertIn("astrbot_plugin_pet_market_plus", meta["repo"])
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            legacy = base / "astrbot_plugin_pet_market"
+            new_dir = base / "astrbot_plugin_pet_market_plus"
+            (legacy / "backups").mkdir(parents=True)
+            (legacy / "pet_data.yml").write_text("schema_version: 3\ngroups: {}\n", encoding="utf-8")
+            (legacy / "company_data.json").write_text("{}", encoding="utf-8")
+            (legacy / "backups" / "pet_data_old.yml").write_text("backup", encoding="utf-8")
+
+            self.assertTrue(_migrate_legacy_data_dir_if_needed(new_dir))
+            self.assertTrue((new_dir / "pet_data.yml").exists())
+            self.assertTrue((new_dir / "company_data.json").exists())
+            self.assertTrue((new_dir / "backups" / "pet_data_old.yml").exists())
+            # Legacy files are preserved untouched and second call is a no-op
+            self.assertTrue((legacy / "pet_data.yml").exists())
+            (new_dir / "pet_data.yml").write_text("updated", encoding="utf-8")
+            self.assertFalse(_migrate_legacy_data_dir_if_needed(new_dir))
+            self.assertEqual((new_dir / "pet_data.yml").read_text(encoding="utf-8"), "updated")
+
 
 if __name__ == "__main__":
     unittest.main()

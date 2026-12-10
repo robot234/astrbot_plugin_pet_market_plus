@@ -1,6 +1,13 @@
-name: "astrbot_plugin_pet_market"
-author: "robot234 & Antigravity AI"
-desc: "宠物市场改（Plus）- 高性能模块化群聊复合玩法：买卖、训练、打工、职业、公司、社团、银行、金融、赌场、暗杀悬赏与监狱系统，建议从 /宠物菜单 进入"
-version: "v2.6.0"
-repo: "https://github.com/robot234/astrbot_plugin_pet_market_plus"
+name: "astrbot_plugin_pet_market_plus"
 display_name: "🐾 宠物市场改"
+author: "robot234 & Antigravity AI"
+desc: "宠物市场改（Plus）- 群聊宠物市场复合玩法：买卖、训练、打工、职业、公司、社团、银行、金融、赌场、暗杀悬赏与监狱系统，建议从 /宠物菜单 进入"
+version: "2.6.0"
+repo: "https://github.com/robot234/astrbot_plugin_pet_market_plus"
+category: "entertainment"
+astrbot_version: ">=4.5.7,<5"
+tags:
+  - 宠物市场
+  - 群聊游戏
+  - 模拟经营
+  - 娱乐

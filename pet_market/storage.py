@@ -10,21 +10,22 @@ import json
 import os
 from pathlib import Path
 import random
+import shutil
 import threading
 import time
 from typing import Awaitable, Dict, List, Optional, Tuple
 
 from astrbot.api import logger
-from astrbot.api.star import Context
+from astrbot.api.star import Context, StarTools
 from astrbot.core.utils.astrbot_path import get_astrbot_data_path
 import yaml
 
 from .constants import (
     COMPANY_BANKRUPTCY_DAYS, COMPANY_DAILY_TAX_BASE, COMPANY_DATA_SCHEMA_VERSION,
     COMPANY_INCOME_PER_EMPLOYEE_PER_LEVEL, COMPANY_MAX_LEVEL, COMPANY_SALARY_PER_EMPLOYEE,
-    COPYWRITING_FILE, CRYPTO_NAME_POOL, INITIAL_COINS, PET_DATA_SCHEMA_VERSION,
-    PET_MOOD_IDS, PET_SPECIALTY_IDS, PET_TRAIT_IDS, PLUGIN_DIR, PLUGIN_NAME,
-    PNG_GRACE_SECONDS, STOCK_NAME_POOL, TRAIN_COPYWRITING_FILE, WORLD_NEWS, _executor,
+    COPYWRITING_FILE, CRYPTO_NAME_POOL, INITIAL_COINS, LEGACY_PLUGIN_NAME,
+    PET_DATA_SCHEMA_VERSION, PET_MOOD_IDS, PET_SPECIALTY_IDS, PET_TRAIT_IDS, PLUGIN_DIR,
+    PLUGIN_NAME, PNG_GRACE_SECONDS, STOCK_NAME_POOL, TRAIN_COPYWRITING_FILE, WORLD_NEWS, _executor,
 )
 from .market_manager import MarketManager
 from .runtime_bridge import (
@@ -57,6 +58,39 @@ def _next_mansion_expiry(user: Dict) -> int:
     return earliest
 
 
+def _resolve_plugin_data_dir(plugin_name: str) -> Path:
+    getter = getattr(StarTools, "get_data_dir", None)
+    if callable(getter):
+        return Path(getter(plugin_name))
+    return Path(get_astrbot_data_path()) / "plugin_data" / plugin_name
+
+
+def _migrate_legacy_data_dir_if_needed(data_dir: Path, legacy_name: str = LEGACY_PLUGIN_NAME) -> bool:
+    if not legacy_name or data_dir.name == legacy_name or (data_dir / "pet_data.yml").exists():
+        return False
+    legacy_dir = data_dir.parent / legacy_name
+    if not (legacy_dir / "pet_data.yml").exists():
+        return False
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        copied = []
+        for fname in ("pet_data.yml", "company_data.json", "casino_data.json", "market_data.json", "world_news.json"):
+            src, dst = legacy_dir / fname, data_dir / fname
+            if src.is_file() and not dst.exists():
+                shutil.copy2(src, dst)
+                copied.append(fname)
+        src_bak, dst_bak = legacy_dir / "backups", data_dir / "backups"
+        if src_bak.is_dir() and not dst_bak.exists():
+            shutil.copytree(src_bak, dst_bak)
+            copied.append("backups/")
+        if copied:
+            logger.info(f"[宠物市场] 已从旧版目录 {legacy_name} 自动复制迁移存档至 {data_dir.name}（原目录保留）：{', '.join(copied)}")
+            return True
+    except Exception as exc:
+        logger.warning(f"[宠物市场] 从旧版目录 {legacy_name} 自动迁移存档失败: {exc}")
+    return False
+
+
 class StorageMixin:
     def __init__(self, context: Context, config=None, **kwargs):
         super().__init__(context, config=config)
@@ -76,7 +110,8 @@ class StorageMixin:
         self._user_fast_cache: Dict[Tuple[str, str], Tuple] = {}
         self._user_cache_by_uid: Dict[str, set] = {}
 
-        data_dir = Path(get_astrbot_data_path()) / "plugin_data" / PLUGIN_NAME
+        data_dir = _resolve_plugin_data_dir(PLUGIN_NAME)
+        _migrate_legacy_data_dir_if_needed(data_dir)
         set_main_attr("DATA_DIR", data_dir)
         set_main_attr("DATA_FILE", data_dir / "pet_data.yml")
         set_main_attr("BACKUP_DIR", data_dir / "backups")
@@ -103,7 +138,7 @@ class StorageMixin:
     @property
     def config(self) -> Dict:
         if self._plugin_config is not None: return self._plugin_config
-        for args in ((PLUGIN_NAME,), ()):
+        for args in ((PLUGIN_NAME,), (LEGACY_PLUGIN_NAME,), ()):
             try:
                 cfg = self.context.get_config(*args)
                 if isinstance(cfg, dict) and (cfg or not args): return cfg
