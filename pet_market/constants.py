@@ -379,6 +379,18 @@ WORK_TYPE_STAT_WEIGHTS = {
 
 SHIFT_MIN_DURATION_SEC, SHIFT_MAX_DURATION_SEC = 30 * 60, 8 * 3600
 SHIFT_BASE_SALARY_PER_HOUR, SHIFT_BASE_EXP_PER_HOUR = 120, 25
+CAREER_DEFAULT_WORK_TYPE = {
+    "worker": "white_collar",
+    "police": "police_patrol",
+    "smuggler": "smuggler_run",
+    "insurance_agent": "insurance_sales",
+    "broker": "broker_advisor",
+    "merchant": "merchant_stall",
+    "collector": "collector_appraisal",
+    "tamer": "tamer_care",
+    "doctor": "doctor_clinic",
+    "outlaw": "protection_fee",
+}
 CAREER_SHIFT_CONFIG = {
     k: {"name": n, "name_end": e, "salary_mult": s, "exp_mult": x}
     for k, n, e, s, x in (
@@ -389,7 +401,15 @@ CAREER_SHIFT_CONFIG = {
         ("collector", "看摊", "收摊", 1.1, 1.1), ("smuggler", "上工跑货", "收工", 1.05, 1.2),
         ("outlaw", "出门收数", "收工", 0.95, 1.25), ("gambler", "坐台", "下台", 0.9, 1.0),
         ("unemployed", "闲逛", "回家", 0.8, 0.9),
+        ("phoenix", "浴火当班", "收班", 1.15, 1.15),
+        ("beggar_king", "巡街讨活", "收摊", 1.05, 1.1),
+        ("medical_bankrupt", "带病出勤", "收工", 1.05, 1.1),
     )
+}
+CAREER_SHIFT_ALLOWED_ACTIONS = {
+    "gambler": frozenset({"casino"}),
+    "smuggler": frozenset({"smuggle"}),
+    "outlaw": frozenset({"crime", "rob", "assassinate"}),
 }
 WORKPLACE_ACCIDENTS = [
     {"prob": 0.025, "msg": "💨 办公室空调坏了，热到中暑……", "effect": "disease", "disease_id": "fever"},
@@ -401,6 +421,46 @@ WORKPLACE_ACCIDENTS = [
     {"prob": 0.02, "msg": "🤧 同事传染，感冒了……", "effect": "disease", "disease_id": "cold"},
     {"prob": 0.025, "msg": "📉 项目延期被扣绩效。", "effect": "coins", "coins_min": 50, "coins_max": 150},
 ]
+CAREER_ACCIDENT_GROUP = {
+    "worker": "office",
+    "broker": "office",
+    "insurance_agent": "office",
+    "doctor": "office",
+    "collector": "office",
+    "police": "field",
+    "merchant": "field",
+    "tamer": "field",
+    "unemployed": "field",
+    "phoenix": "field",
+    "beggar_king": "field",
+    "medical_bankrupt": "field",
+    "outlaw": "underworld",
+    "smuggler": "underworld",
+    "gambler": "underworld",
+}
+WORKPLACE_ACCIDENTS_BY_GROUP = {
+    "office": WORKPLACE_ACCIDENTS,
+    "field": [
+        {"prob": 0.025, "msg": "☀️ 外勤奔波暴晒，头晕中暑……", "effect": "disease", "disease_id": "fever"},
+        {"prob": 0.02, "msg": "🚧 街面执勤或跑腿时崴脚扭伤，需先垫付处理。", "effect": "injury"},
+        {"prob": 0.03, "msg": "🌧️ 突遇暴雨赶路，全身湿透且疲劳大增。", "effect": "fatigue", "fatigue": 25},
+        {"prob": 0.04, "msg": "🧾 街面账目对不上，自掏腰包补齐差额。", "effect": "coins", "coins_min": 30, "coins_max": 120},
+        {"prob": 0.015, "msg": "🐕 街头突发状况导致轻微擦伤。", "effect": "injury"},
+        {"prob": 0.035, "msg": "🚶 长时间街头跑动，双腿酸胀，疲劳增加。", "effect": "fatigue", "fatigue": 18},
+        {"prob": 0.02, "msg": "🌬️ 昼夜温差大吹风受凉，感冒了……", "effect": "disease", "disease_id": "cold"},
+        {"prob": 0.025, "msg": "📉 临时变故导致当班跑单补贴缩水。", "effect": "coins", "coins_min": 50, "coins_max": 150},
+    ],
+    "underworld": [
+        {"prob": 0.025, "msg": "🌃 暗巷通宵盯梢受寒，发烧中暑……", "effect": "disease", "disease_id": "fever"},
+        {"prob": 0.02, "msg": "💥 黑吃黑或牌桌冲突时擦伤扭伤，需自行垫付。", "effect": "injury"},
+        {"prob": 0.03, "msg": "🎲 连续熬夜看场子与算账，疲劳大增。", "effect": "fatigue", "fatigue": 25},
+        {"prob": 0.04, "msg": "💸 线头临时抽成打点，交出部分进账。", "effect": "coins", "coins_min": 30, "coins_max": 120},
+        {"prob": 0.015, "msg": "🔪 撤离时翻越围栏导致轻微受伤。", "effect": "injury"},
+        {"prob": 0.035, "msg": "🃏 久坐牌桌与暗线潜伏，腰背僵硬，疲劳增加。", "effect": "fatigue", "fatigue": 18},
+        {"prob": 0.02, "msg": "🦠 地下窝点空气潮湿闷热，感冒了……", "effect": "disease", "disease_id": "cold"},
+        {"prob": 0.025, "msg": "📉 销赃或坐台临时分润被压低。", "effect": "coins", "coins_min": 50, "coins_max": 150},
+    ],
+}
 SHIFT_BLOCK_MSG = "⏰ 上班期间禁止进行赌场、抢劫等非法行为，请先 /下班 再操作。"
 
 COMPANY_MAX_LEVEL = 10

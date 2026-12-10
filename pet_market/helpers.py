@@ -8,7 +8,7 @@ from pathlib import Path
 import random
 import re
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 from astrbot.api import logger, star
 from astrbot.api.event import AstrMessageEvent
@@ -431,12 +431,30 @@ class HelpersMixin:
 
     def _get_shift_config(self, career_id: str) -> Dict: return CAREER_SHIFT_CONFIG.get(career_id, CAREER_SHIFT_CONFIG["default"])
     def _is_on_shift(self, user_data: Dict) -> bool: return int(user_data.get("shift_start", 0) or 0) > 0
-    def _check_shift_block_illegal(self, group_id: str, user_id: str) -> Tuple[bool, str]:
-        return (True, SHIFT_BLOCK_MSG) if self._is_on_shift(self._get_user_data(group_id, user_id)) else (False, "")
+    def _check_shift_block_illegal(self, group_id: str, user_id: str, action: str = "illegal") -> Tuple[bool, str]:
+        ud = self._get_user_data(group_id, user_id)
+        if not self._is_on_shift(ud):
+            return False, ""
+        shift_cid = ud.get("shift_career") or (ud.get("career") or {}).get("id", "unemployed")
+        if action in CAREER_SHIFT_ALLOWED_ACTIONS.get(shift_cid, ()):
+            return False, ""
+        return True, SHIFT_BLOCK_MSG
+
+    def _record_shift_career_action(self, user_data: Dict, action: str) -> bool:
+        if not isinstance(user_data, dict) or not self._is_on_shift(user_data):
+            return False
+        shift_cid = user_data.get("shift_career") or (user_data.get("career") or {}).get("id", "unemployed")
+        if action not in CAREER_SHIFT_ALLOWED_ACTIONS.get(shift_cid, ()):
+            return False
+        user_data["shift_work_count"] = int(user_data.get("shift_work_count", 0) or 0) + 1
+        return True
 
     def _try_workplace_accident(self, group_id: str, user_id: str, user_data: Dict) -> Optional[str]:
         if not self._is_on_shift(user_data): return None
-        for acc in WORKPLACE_ACCIDENTS:
+        cid = user_data.get("shift_career") or (user_data.get("career") or {}).get("id", "unemployed")
+        grp = CAREER_ACCIDENT_GROUP.get(cid, "field")
+        pool = WORKPLACE_ACCIDENTS_BY_GROUP.get(grp, WORKPLACE_ACCIDENTS)
+        for acc in pool:
             if random.random() >= acc.get("prob", 0): continue
             eff, msg = acc.get("effect", ""), acc.get("msg", "发生了一起职场意外。")
             if eff == "disease" and self._hospital_enabled():
@@ -457,8 +475,11 @@ class HelpersMixin:
         return None
 
     def _resolve_work_type(self, arg: str, user_data: Dict) -> Tuple[str, Dict]:
-        if not arg or not arg.strip(): return "default", WORK_TYPES["default"]
-        key, cid = arg.strip().lower(), (user_data.get("career") or {}).get("id", "unemployed")
+        cid = (user_data.get("career") or {}).get("id", "unemployed")
+        if not arg or not arg.strip():
+            wt_id = CAREER_DEFAULT_WORK_TYPE.get(cid, "default")
+            return (wt_id, WORK_TYPES[wt_id]) if wt_id in WORK_TYPES else ("default", WORK_TYPES["default"])
+        key = arg.strip().lower()
         for wid, cfg in WORK_TYPES.items():
             if wid != "default" and (key == wid or key in (a.lower() for a in cfg.get("aliases", []))):
                 return ("default", WORK_TYPES["default"]) if (cfg.get("require_career") and cid != cfg["require_career"]) else (wid, cfg)
@@ -1499,11 +1520,17 @@ class HelpersMixin:
         async with session_lock_manager.acquire_lock(f"pet_market_{group_id}_{u1}"):
             async with session_lock_manager.acquire_lock(f"pet_market_{group_id}_{u2}"): yield
 
-    def _guard_free_action(self, group_id: str, user_id: str, user_data: Dict, *, jail: bool = True, rest: bool = True, economy: bool = False, shift_illegal: bool = False, cooldown: Optional[Tuple[str, int]] = None) -> Optional[str]:
+    def _guard_free_action(self, group_id: str, user_id: str, user_data: Dict, *, jail: bool = True, rest: bool = True, economy: bool = False, shift_illegal: Union[bool, str] = False, cooldown: Optional[Tuple[str, int]] = None) -> Optional[str]:
         if jail and (j := self._check_jailed(group_id, user_id))[0]: return f"⛓️ 你正在服刑中，剩余 {max(1, j[1] // 60)} 分钟，暂时无法执行此操作。"
         if rest and (rb := self._check_resting_block(user_data))[0]: return self._format_prison_action_block(rb[1], rb[2])
         if economy and (eb := self._check_economy_blocked(user_data))[0]: return eb[1]
-        if shift_illegal and self._is_on_shift(user_data): return SHIFT_BLOCK_MSG
+        if shift_illegal and self._is_on_shift(user_data):
+            if isinstance(shift_illegal, str):
+                shift_cid = user_data.get("shift_career") or (user_data.get("career") or {}).get("id", "unemployed")
+                if shift_illegal not in CAREER_SHIFT_ALLOWED_ACTIONS.get(shift_cid, ()):
+                    return SHIFT_BLOCK_MSG
+            else:
+                return SHIFT_BLOCK_MSG
         if cooldown and (cd := self._check_cooldown(user_data, cooldown[0], cooldown[1]))[0]:
             m, s = divmod(max(0, int(cd[1])), 60); return self._format_cooldown_reminder(cd[1], f"⏳ 操作冷却中，请等待 {m}分{s}秒。")
         return None

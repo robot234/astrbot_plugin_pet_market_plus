@@ -639,6 +639,94 @@ class TestRefactorContracts(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_career_aligned_shift_plan_a(self):
+        from unittest.mock import patch
+
+        m = self.main_mod
+        expected_15 = {
+            "merchant", "tamer", "broker", "collector", "unemployed",
+            "gambler", "worker", "outlaw", "police", "smuggler",
+            "doctor", "insurance_agent", "phoenix", "beggar_king", "medical_bankrupt",
+        }
+        all_15 = set(m.CAREER_DEFINITIONS) | set(m.HIDDEN_CAREERS)
+        self.assertEqual(all_15, expected_15)
+        self.assertEqual(len(all_15), 15)
+        for cid in all_15:
+            self.assertIn(cid, m.CAREER_SHIFT_CONFIG)
+            cfg = m.CAREER_SHIFT_CONFIG[cid]
+            self.assertTrue(str(cfg.get("name", "")).strip())
+            self.assertTrue(str(cfg.get("name_end", "")).strip())
+
+        with tempfile.TemporaryDirectory() as td:
+            plugin = self._make_plugin(Path(td))
+            try:
+                gid = "20001"
+                default_cases = {
+                    "police": "police_patrol",
+                    "doctor": "doctor_clinic",
+                    "worker": "white_collar",
+                    "outlaw": "protection_fee",
+                    "smuggler": "smuggler_run",
+                    "merchant": "merchant_stall",
+                    "unemployed": "default",
+                }
+                for cid, expected_wt in default_cases.items():
+                    wt_id, wt_cfg = plugin._resolve_work_type("", {"career": {"id": cid}})
+                    self.assertEqual(wt_id, expected_wt)
+                    self.assertEqual(wt_cfg, m.WORK_TYPES[expected_wt])
+
+                now = int(time.time())
+                # Permission matrix on shift
+                for cid, allowed, forbidden in (
+                    ("gambler", ("casino",), ("rob", "smuggle", "assassinate", "crime")),
+                    ("smuggler", ("smuggle",), ("casino", "rob", "assassinate", "crime")),
+                    ("outlaw", ("rob", "assassinate", "crime"), ("casino", "smuggle")),
+                    ("worker", (), ("casino", "rob", "smuggle", "assassinate", "crime")),
+                    ("police", (), ("casino", "rob", "smuggle", "assassinate", "crime")),
+                    ("doctor", (), ("casino", "rob", "smuggle", "assassinate", "crime")),
+                ):
+                    uid = f"u_{cid}"
+                    ud = plugin._get_user_data(gid, uid)
+                    ud["career"] = {"id": cid}
+                    ud["shift_start"] = now - 60
+                    ud["shift_career"] = cid
+                    ud["shift_work_count"] = 0
+                    plugin._save_user_data(gid, uid, ud)
+
+                    for act in allowed:
+                        blocked, msg = plugin._check_shift_block_illegal(gid, uid, act)
+                        self.assertFalse(blocked, f"{cid} should allow {act} on shift")
+                        self.assertEqual(msg, "")
+                        self.assertTrue(plugin._record_shift_career_action(ud, act))
+
+                    for act in forbidden:
+                        blocked, msg = plugin._check_shift_block_illegal(gid, uid, act)
+                        self.assertTrue(blocked, f"{cid} should block {act} on shift")
+                        self.assertEqual(msg, m.SHIFT_BLOCK_MSG)
+                        self.assertFalse(plugin._record_shift_career_action(ud, act))
+
+                    if allowed:
+                        self.assertEqual(ud["shift_work_count"], len(allowed))
+                    else:
+                        self.assertEqual(ud["shift_work_count"], 0)
+
+                # _record_shift_career_action returns False when not on shift
+                off_ud = {"career": {"id": "gambler"}, "shift_start": 0, "shift_work_count": 2}
+                self.assertFalse(plugin._record_shift_career_action(off_ud, "casino"))
+                self.assertEqual(off_ud["shift_work_count"], 2)
+
+                # Workplace accident pool isolation for outlaw / smuggler / gambler / police
+                forbidden_phrases = ("电脑蓝屏", "办公室空调", "被领导抓包摸鱼")
+                for cid in ("outlaw", "smuggler", "gambler", "police"):
+                    ud = {"career": {"id": cid}, "shift_start": now - 120, "shift_career": cid, "coins": 500, "fatigue": 0}
+                    with patch("pet_market.helpers.random.random", return_value=0.0):
+                        accident_msg = plugin._try_workplace_accident(gid, f"acc_{cid}", ud)
+                    self.assertIsNotNone(accident_msg)
+                    for phrase in forbidden_phrases:
+                        self.assertNotIn(phrase, accident_msg)
+            finally:
+                self._restore_main_attrs()
+
 
 if __name__ == "__main__":
     unittest.main()

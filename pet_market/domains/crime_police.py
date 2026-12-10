@@ -88,7 +88,7 @@ class CrimePoliceMixin:
         jailed, rem = self._check_jailed(gid, uid)
         if jailed:
             yield event.plain_result(f"🔒 你还在监狱中，剩余 {rem//3600}小时{(rem%3600)//60}分钟。"); return
-        if (sb := self._check_shift_block_illegal(gid, uid))[0]:
+        if (sb := self._check_shift_block_illegal(gid, uid, "rob"))[0]:
             yield event.plain_result(sb[1]); return
         if self._hospital_enabled() and (eb := self._check_economy_blocked(self._get_user_data(gid, uid)))[0]:
             yield event.plain_result(f"🏥 {eb[1]}"); return
@@ -116,6 +116,7 @@ class CrimePoliceMixin:
             if td.get("coins", 0) <= 0:
                 yield event.plain_result("❌ 目标余额不足，无法抢劫。"); return
             self._set_cooldown(ud, "rob")
+            self._record_shift_career_action(ud, "rob")
             eff, wbon = self._get_career_effects(ud), float(ud.get("illegal_weapon_bonus", 0.0))
             cbon = self._get_club_bonuses(gid, ud).get("crime_bonus", 0.0)
             rate = min(0.98, min(0.98, self._calculate_rob_success_rate(ud.get("bank_level", 1), td.get("bank_level", 1)) + wbon) + eff.get("rob_success_bonus", 0.0) + cbon)
@@ -371,7 +372,7 @@ class CrimePoliceMixin:
         args = event.message_str.split()
         async with session_lock_manager.acquire_lock(f"pet_market_{gid}_{uid}"):
             user = self._get_user_data(gid, uid)
-            if (g := self._guard_free_action(gid, uid, user, jail=True, rest=False, economy=self._hospital_enabled(), shift_illegal=True)):
+            if (g := self._guard_free_action(gid, uid, user, jail=True, rest=False, economy=self._hospital_enabled(), shift_illegal="smuggle")):
                 yield event.plain_result("🔒 监狱中无法走私。" if g.startswith("⛓️") else (f"🏥 {g}" if self._hospital_enabled() and not g.startswith("💼") and g != SHIFT_BLOCK_MSG else g)); return
             diff_in = next((_SMUGGLE_DIFF[a] for a in args if a in _SMUGGLE_DIFF), None)
             col = row = None
@@ -422,6 +423,7 @@ class CrimePoliceMixin:
                 iid = random.choice(pool); it = SHOP_ITEMS.get(iid, {}); inv = user.setdefault("inventory", {}); inv[iid] = inv.get(iid, 0) + 1
                 user["coins"], user["smuggle_state"] = user.get("coins", 0) + rew, {}
                 self._inc_career_task_progress(user, "smuggle_success")
+                self._record_shift_career_action(user, "smuggle")
                 ctip, rtip = self._gain_career_exp(gid, uid, user, 60, "smuggle"), self._gain_career_resource(user, "smuggler", 6)
                 self._save_user_data(gid, uid, user)
                 item_txt = f"，获得道具【{it.get('name', iid)}】" if it else ""
@@ -439,6 +441,7 @@ class CrimePoliceMixin:
                 user["jailed_until"], user["jailed_reason"] = max(user.get("jailed_until", 0), int(time.time())) + jh * 3600, "走私被抓"
                 self._add_criminal_record(gid, uid, "走私被抓"); msgs.append(f"⛓️ 监禁 {jh} 小时。")
             if (inj := self._try_trigger_crime_injury(gid, uid, user, self._cfg_float("crime_injury_probability", 0.15))): msgs.append(f"🩸 逃跑时发生意外！你不幸{inj}，请及时治疗。")
+            self._record_shift_career_action(user, "smuggle")
             if (ctip := self._gain_career_exp(gid, uid, user, 15, "smuggle")): msgs.append(ctip)
             self._save_user_data(gid, uid, user)
             yield event.plain_result("\n".join(msgs))
@@ -481,6 +484,7 @@ class CrimePoliceMixin:
             tmods = self._get_career_status_modifiers(seller, "smuggler", "trade")
             bb, sb = buyer.get("coins", 0), seller.get("coins", 0)
             price = max(1, int(price * tmods.get("price_mult", 1.0)))
+            self._record_shift_career_action(seller, "smuggle")
             buyer["coins"], seller["coins"] = bb - price, sb + price
             sinv[iid] -= 1
             if sinv[iid] <= 0: del sinv[iid]
@@ -879,7 +883,7 @@ class CrimePoliceMixin:
                     yield r
                 return
             yield event.plain_result("🔒 你正在监狱服刑，只能对同在狱中的目标发动暗杀（请先 /踩点牢房 @目标 再 /暗杀 @目标）。"); return
-        if (sb := self._check_shift_block_illegal(gid, uid))[0]:
+        if (sb := self._check_shift_block_illegal(gid, uid, "assassinate"))[0]:
             yield event.plain_result(sb[1]); return
         if self._hospital_enabled() and (eb := self._check_economy_blocked(self._get_user_data(gid, uid)))[0]:
             yield event.plain_result(f"🏥 {eb[1]}"); return
@@ -899,6 +903,7 @@ class CrimePoliceMixin:
                 yield event.plain_result(f"❌ 发动暗杀需准备 {cost} 金币行动经费，当前余额 {cb} 金币。"); return
             user["coins"] = cb - cost
             self._set_cooldown(user, "assassinate")
+            self._record_shift_career_action(user, "assassinate")
             tn = await self._dname(event, tgt, tid)
             tinv = tgt.get("inventory", {})
             if tinv.get("102", 0) > 0:

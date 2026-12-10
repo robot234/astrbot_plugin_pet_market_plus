@@ -479,7 +479,7 @@ class WorkCareerMixin:
             self._ensure_work_profile(user_data)
             if self._get_user_company_boss(group_id, user_data, user_id):
                 self._settle_company_daily(group_id)
-            wt_id, wt_cfg = self._resolve_work_type(work_arg if self._cfg("work_types_enabled", True) else "", user_data)
+            wt_id, wt_cfg = (self._resolve_work_type(work_arg, user_data) if self._cfg("work_types_enabled", True) else ("default", WORK_TYPES["default"]))
             wfit = self._get_work_type_fit(user_data, wt_id, wt_cfg)
             self._update_fatigue(user_data)
             blocked, left, rtype = self._check_resting_block(user_data)
@@ -551,14 +551,22 @@ class WorkCareerMixin:
                 yield event.plain_result("⚠️ 你已经在上班中了，请先 /下班 再重新上班。")
                 return
             cid = (ud.get("career") or {}).get("id", "unemployed")
-            wt_id, wt_cfg = self._resolve_work_type(work_arg if self._cfg("work_types_enabled", True) else "", ud)
+            wt_id, wt_cfg = (self._resolve_work_type(work_arg, ud) if self._cfg("work_types_enabled", True) else ("default", WORK_TYPES["default"]))
             ud.update(shift_start=int(time.time()), shift_career=cid, shift_work_type=wt_id, shift_work_count=0)
             self._save_user_data(group_id, user_id, ud)
             fl = self._get_career_status_flavor(ud, cid, "shift")
+            if cid == "gambler":
+                mode_tip = "📌 在班期间可正常参与赌场玩法并累计出勤次数，下班时按在班时长结算工资与职业经验。"
+            elif cid == "smuggler":
+                mode_tip = "📌 在班期间可正常走私并累计出勤次数，下班时按在班时长结算工资与职业经验。"
+            elif cid == "outlaw":
+                mode_tip = "📌 在班期间可正常抢劫与暗杀并累计出勤次数，下班时按在班时长结算工资与职业经验。"
+            else:
+                mode_tip = "📌 在班期间打工可享额外收益，下班时按在班时长结算工资与职业经验。"
             yield event.plain_result(
                 f"✅ 已打卡【{self._get_shift_config(cid).get('name', '值班')}】！\n"
                 f"💼 本班岗位：{wt_cfg.get('name', '打零工')}（{self._format_work_fit_badge(self._get_work_type_fit(ud, wt_id, wt_cfg))}）\n"
-                f"📌 在班期间打工可享额外收益，下班时按在班时长结算工资与职业经验。\n{f'💬 {fl}' + chr(10) if fl else ''}👉 记得 /下班 结算哦（至少在班 30 分钟）。"
+                f"{mode_tip}\n{f'💬 {fl}' + chr(10) if fl else ''}👉 记得 /下班 结算哦（至少在班 30 分钟）。"
             )
 
     async def shift_clock_out(self, event: AstrMessageEvent):
@@ -607,15 +615,24 @@ class WorkCareerMixin:
             yield event.plain_result("📭 当前未在上班。\n👉 使用 /上班 打卡开始计班。\n👉 如果你想走稳定收益路线，建议先用 /职业 看当前职业，再决定是否上班。")
             return
         wt_id = ud.get("shift_work_type", "default")
+        shift_cid = ud.get("shift_career") or (ud.get("career") or {}).get("id", "unemployed")
         wt_cfg, min_sec = WORK_TYPES.get(wt_id, WORK_TYPES["default"]), getattr(self, "SHIFT_MIN_DURATION_SEC", SHIFT_MIN_DURATION_SEC)
         dur = int(time.time()) - shift_start
         rem = max(0, min_sec - dur)
+        if shift_cid == "gambler":
+            count_line, action_tip = f"📋 在班期间出勤次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续参与赌场玩法并累计出勤奖，也可 /打工 拿在班加成。"
+        elif shift_cid == "smuggler":
+            count_line, action_tip = f"📋 在班期间出勤次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续走私并累计出勤奖，也可 /打工 拿在班加成。"
+        elif shift_cid == "outlaw":
+            count_line, action_tip = f"📋 在班期间出勤次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续抢劫或暗杀并累计出勤奖，也可 /打工 拿在班加成。"
+        else:
+            count_line, action_tip = f"📋 在班期间打工次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）", "👉 现在可继续 /打工，吃到在班加成并累计全勤奖。"
         yield event.plain_result("\n".join([
-            f"🟢 【{self._get_shift_config(ud.get('shift_career', 'unemployed')).get('name', '值班')}中】",
+            f"🟢 【{self._get_shift_config(shift_cid).get('name', '值班')}中】",
             f"💼 本班岗位：{wt_cfg.get('name', '打零工')}（{self._format_work_fit_badge(self._get_work_type_fit(ud, wt_id, wt_cfg))}）",
             f"⏱️ 已持续 {dur // 3600}小时{(dur % 3600) // 60}分钟",
-            f"📋 在班期间打工次数：{ud.get('shift_work_count', 0)}（下班时可有全勤奖）",
-            "👉 现在可继续 /打工，吃到在班加成并累计全勤奖。",
+            count_line,
+            action_tip,
             f"👉 距离可 /下班 还差 {rem // 3600}小时{(rem % 3600) // 60}分钟（至少 {max(1, int(min_sec // 60))} 分钟）。" if rem > 0 else "👉 已满足最低工时，可选择 /下班 结算，或继续 /打工 后再下班。",
         ]))
 

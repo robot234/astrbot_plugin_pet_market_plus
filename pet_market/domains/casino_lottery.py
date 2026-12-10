@@ -48,7 +48,7 @@ class CasinoLotteryMixin:
     async def _check_casino_access(self, group_id: str, user_id: str, *, jail_msg: str = "🔒 监狱中无法进入赌场。", check_ban: bool = True) -> Optional[str]:
         if self._check_jailed(group_id, user_id)[0]:
             return jail_msg
-        blocked, shift_msg = self._check_shift_block_illegal(group_id, user_id)
+        blocked, shift_msg = self._check_shift_block_illegal(group_id, user_id, "casino")
         if blocked:
             return shift_msg
         if check_ban:
@@ -221,6 +221,7 @@ class CasinoLotteryMixin:
 
             ctip = self._gain_career_exp(group_id, user_id, user, self._cfg_int("career_exp_base_gamble", 35) * count + max(1, total_bet // 200), "gamble")
             rtip = self._gain_career_resource(user, "gambler", max(1, wins + count // 2))
+            self._record_shift_career_action(user, "casino")
             if track_daily and wins > 0:
                 daily = self._inc_daily_task_progress(group_id, user_id, user, "daily_casino_win", wins) + self._inc_daily_task_progress(group_id, user_id, user, "daily_leisure_count", 1)
             self._save_user_data(group_id, user_id, user)
@@ -314,7 +315,7 @@ class CasinoLotteryMixin:
     async def casino_hall(self, event: AstrMessageEvent):
         """赌场大厅：查看游戏与庄家资金池"""
         group_id, user_id = self._event_ctx(event)
-        blocked, shift_msg = self._check_shift_block_illegal(group_id, user_id)
+        blocked, shift_msg = self._check_shift_block_illegal(group_id, user_id, "casino")
         if blocked:
             yield event.plain_result(shift_msg)
             return
@@ -608,7 +609,7 @@ class CasinoLotteryMixin:
             if jail_msg is not None:
                 if self._check_jailed(group_id, lock_uid)[0]:
                     return jail_msg, None
-                blocked, smsg = self._check_shift_block_illegal(group_id, lock_uid)
+                blocked, smsg = self._check_shift_block_illegal(group_id, lock_uid, "casino")
                 if blocked:
                     return smsg, None
             tx = self._begin_casino_transaction({"group_ids": [group_id], "user_ids": [(group_id, lock_uid)]})
