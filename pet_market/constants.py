@@ -269,8 +269,8 @@ ITEM_DISEASE_RISK_ITEMS = {
 }
 
 SHOP_ITEMS = {
-    "101": {"name": "精力药水", "price": 500, "desc": "【每日必备】立即重置打工和训练冷却，肝帝首选", "icon": "🧪"},
-    "102": {"name": "护身符", "price": 2000, "desc": "【保财神器】自动抵挡一次抢劫，生效后消耗", "icon": "🧿"},
+    "101": {"name": "精力药水", "price": 2500, "desc": "【效率道具】重置日常打工/训练/交易/股市等冷却（不含暗杀/抢劫等高危冷却，每日限用2次）", "icon": "🧪"},
+    "102": {"name": "护身符", "price": 3500, "desc": "【保命神器】放在背包自动抵挡一次抢劫或暗杀并消耗（每人最多持有3个）", "icon": "🧿"},
     "104": {"name": "初级刮刮乐", "price": 200, "desc": "【小赌怡情】最高赢 2000 金币 (10倍)，回本率 55%", "icon": "🎫", "type": "scratch_card", "awards": [
         {"name": n, "prob": p, "amount": a} for n, p, a in (
             ("谢谢惠顾", 0.45, 0), ("安慰奖", 0.20, 20), ("回本奖", 0.15, 100),
@@ -286,13 +286,13 @@ SHOP_ITEMS = {
     ]},
     "107": {"name": "基因药剂", "price": 2000, "desc": "【高风险】30%概率身价翻倍，70%概率身价减半", "icon": "💉", "use_cost_coins": 500},
     "108": {"name": "潘多拉魔盒", "price": 2000, "desc": "【极致心跳】8%赢10倍大奖，但也有大概率坐牢或破产", "icon": "📦", "use_cost_coins": 800},
-    "120": {"name": "HMO 基础保险", "price": 500, "desc": "【月费】看病仅需支付 10% 费用，但只能去指定医院。意外受伤 Copay 200", "icon": "🏥", "type": "insurance", "duration_days": 30, "copay_rate": 0.1, "injury_copay": 200},
-    "121": {"name": "PPO 高级保险", "price": 1500, "desc": "【月费】全网医生任选，无需转诊，报销 90% 且包含急救车费用。意外受伤 Copay 200", "icon": "🚑", "type": "insurance", "duration_days": 30, "copay_rate": 0.1, "injury_copay": 200, "includes_ambulance": True},
+    "120": {"name": "HMO 基础保险", "price": 500, "desc": "【30天月卡】本人医院看病 7 折；意外受伤仅需 Copay 200 金币", "icon": "🏥", "type": "insurance", "duration_days": 30, "copay_rate": 0.7, "injury_copay": 200},
+    "121": {"name": "PPO 高级保险", "price": 1500, "desc": "【30天尊享】本人与宠物看病均享 4 折；意外受伤全额报销（免 Copay）", "icon": "🚑", "type": "insurance", "duration_days": 30, "copay_rate": 0.4, "injury_copay": 0, "includes_ambulance": True},
     "122": {"name": "屏蔽器", "price": 3000, "desc": "【反侦察】使用后 24 小时内线人打探你的情报会失效或失真", "icon": "📡", "type": "anti_intel", "effects": {"block_hours": 24}},
     "110": {"name": "能量水晶", "price": 1500, "desc": "【禁售品】宠物比赛中使用的违禁物品，使用后立即提升宠物50-100身价，但30%概率被警察检测到", "icon": "💎", "type": "illegal_drug", "effects": {"value_increase": (50, 100), "detection_rate": 0.3, "penalty": {"jail_hours": 4, "fine": 1000}}},
-    "111": {"name": "幻影货币", "price": 3000, "desc": "【伪造品】可用于交易的特殊货币，使用后随机获得300-800金币，但50%概率被发现是伪造品", "icon": "💴", "type": "counterfeit", "effects": {"reward_range": (300, 800), "detection_rate": 0.5, "penalty": {"jail_hours": 6, "fine": 2000}}},
+    "111": {"name": "幻影货币", "price": 3000, "desc": "【伪造品】高风险洗出 4200-6200 金币，但 50% 概率被查出伪造罚款入狱", "icon": "💴", "type": "counterfeit", "effects": {"reward_range": (4200, 6200), "detection_rate": 0.5, "penalty": {"jail_hours": 6, "fine": 2000}}},
     "112": {"name": "记忆消融剂", "price": 4000, "desc": "【非法药剂】使用后清除自己最近一次犯罪记录，但40%概率留下副作用（随机减少宠物身价）", "icon": "🧪", "type": "memory_eraser", "effects": {"clear_crime": True, "side_effect_rate": 0.4, "side_effect": "pet_value_decrease"}},
-    "113": {"name": "数字幽灵", "price": 5000, "desc": "【黑客工具】入侵银行系统获得1000-3000金币，但35%概率触发警报被警察追踪", "icon": "👻", "type": "hacker_tool", "effects": {"reward_range": (1000, 3000), "alarm_rate": 0.35, "penalty": {"jail_hours": 8, "fine": 3000}}},
+    "113": {"name": "数字幽灵", "price": 5000, "desc": "【黑客工具】入侵银行系统盗取 6500-10500 金币，但 35% 概率触发警报被追踪", "icon": "👻", "type": "hacker_tool", "effects": {"reward_range": (6500, 10500), "alarm_rate": 0.35, "penalty": {"jail_hours": 8, "fine": 3000}}},
     "114": {"name": "蓝色妖精", "price": 2500, "desc": "【高风险商品】转售可获得4000-6000金币，但55%概率被警察查获并罚款", "icon": "🧚", "type": "illicit_substance", "effects": {"resale_value": (4000, 6000), "seizure_rate": 0.55, "penalty": {"jail_hours": 12, "fine": 5000}}},
     "115": {"name": "月光画卷", "price": 8000, "desc": "【走私艺术品】稀有收藏品，持有7天后可卖出15000金币，但每天有10%概率被警方收缴", "icon": "🖼️", "type": "smuggled_art", "effects": {"hold_days": 7, "final_value": 15000, "daily_seizure_rate": 0.1, "penalty": {"jail_hours": 10, "fine": 8000}}},
     "116": {"name": "影子武器", "price": 6000, "desc": "【非法装备】永久增加抢劫成功率15%，但每次使用抢劫时有20%概率被警察发现武器", "icon": "🗡", "type": "illegal_weapon", "effects": {"rob_success_bonus": 0.15, "discovery_rate": 0.2, "penalty": {"jail_hours": 5, "fine": 4000, "item_confiscated": True}}},
@@ -307,12 +307,13 @@ SHOP_ITEMS = {
     **MEDICAL_ITEMS,
 }
 
+CHECKIN_SAFE_DROP_ITEM_IDS = ("104", "105", "301", "302", "309")
 SMUGGLE_NORMAL_ITEM_IDS = ["110", "111", "112", "113", "114", "117", "118"]
 SMUGGLE_ADVANCED_ITEM_IDS = ["115", "116", "119"]
 SMUGGLE_DIFFICULTY = {
-    "low": {"cols": 3, "rows": 6, "need_safe": 3, "base_safe_rate": 0.5, "career_bonus_cap": 0},
-    "medium": {"cols": 3, "rows": 6, "need_safe": 3, "base_safe_rate": 0.5, "career_bonus_cap": 0},
-    "high": {"cols": 6, "rows": 6, "need_safe": 5, "base_safe_rate": 0.3, "career_bonus_cap": 0.2},
+    "low": {"cols": 3, "rows": 6, "need_safe": 3, "base_safe_rate": 0.68, "career_bonus_cap": 0.05},
+    "medium": {"cols": 4, "rows": 6, "need_safe": 3, "base_safe_rate": 0.60, "career_bonus_cap": 0.10},
+    "high": {"cols": 6, "rows": 6, "need_safe": 4, "base_safe_rate": 0.52, "career_bonus_cap": 0.18},
 }
 PET_MANSIONS = {
     0: {"name": "无", "price": 0, "work_buff": 0, "train_buff": 0, "capacity_bonus": 0},
@@ -576,7 +577,7 @@ def _sk(name, tag, bonus, max_lv, desc, effects, branch="core", unlock=1):
 CAREER_SKILLS: Dict[str, Dict[str, Dict]] = {
     "unemployed": {
         "free_spirit": _sk("自由之魂", "all", 0.03, 5, "什么都干一点，所有活动获得的职业经验小幅提升。", {}, "work", 1),
-        "slacker_luck": _sk("躺平欧皇", "gamble", 0.05, 3, "参与赌博时职业经验提升；小幅提升赌场赔率。", {"casino_odds_bonus": 0.02}, "core", 3),
+        "slacker_luck": _sk("躺平欧皇", "gamble", 0.05, 3, "参与赌博时职业经验提升；小幅提升赌场净盈利。", {"casino_odds_bonus": 0.005}, "core", 3),
         "odd_job_expert": _sk("零活老手", "work", 0.08, 4, "提升岗位适配与零工收益，跨职业打工也不容易吃亏。", {"work_fit_bonus": 0.03, "work_income_bonus": 0.02}, "core", 5),
     },
     "merchant": {
@@ -595,9 +596,9 @@ CAREER_SKILLS: Dict[str, Dict[str, Dict]] = {
         "client_book": _sk("客户账本", "work", 0.08, 4, "代客理财和上班收益更高，偏稳定赚钱。", {"shift_salary_bonus": 0.04, "work_fit_bonus": 0.02}, "core", 5),
     },
     "gambler": {
-        "lucky_hand": _sk("天选之手", "gamble", 0.12, 5, "赌博职业经验提升；赌场赢时赔率加成。", {"casino_odds_bonus": 0.03}, "core", 1),
+        "lucky_hand": _sk("天选之手", "gamble", 0.12, 5, "赌博职业经验提升；赌场赢局净盈利小幅加成。", {"casino_odds_bonus": 0.006}, "core", 1),
         "risk_taker": _sk("风险投资", "invest", 0.06, 3, "高风险投资职业经验提升；投资卖出收益略升。", {"invest_return_bonus": 0.01}, "survival", 3),
-        "table_read": _sk("读桌直觉", "gamble", 0.08, 4, "兼顾赌场和高压工作，爆发不再只靠赔率。", {"casino_odds_bonus": 0.015, "work_fit_bonus": 0.015}, "core", 5),
+        "table_read": _sk("读桌直觉", "gamble", 0.08, 4, "兼顾赌场和高压工作，爆发不再只靠赔率。", {"casino_odds_bonus": 0.003, "work_fit_bonus": 0.015}, "core", 5),
     },
     "worker": {
         "workaholic": _sk("工作狂", "work", 0.12, 5, "打工职业经验提升；打工金币收入加成。", {"work_income_bonus": 0.05}, "work", 1),
@@ -612,7 +613,7 @@ CAREER_SKILLS: Dict[str, Dict[str, Dict]] = {
         "desperado": _sk("亡命徒", "jail", 0.08, 3, "暴动、越狱与监狱行刺在高混乱环境下更容易成功。", {"prison_chaos_bonus": 0.03}, "work", 8),
     },
     "police": {
-        "detective": _sk("侦查专精", "search", 0.1, 5, "搜查职业经验提升；搜查成功率与成功时奖金加成；赌场验牌成功率提升。", {"search_success_bonus": 0.04, "search_reward_bonus": 0.2, "casino_inspect_success_bonus": 0.12}, "core", 1),
+        "detective": _sk("侦查专精", "search", 0.1, 5, "搜查职业经验提升；搜查成功率与成功时奖金加成；赌场验牌成功率小幅提升。", {"search_success_bonus": 0.04, "search_reward_bonus": 0.2, "casino_inspect_success_bonus": 0.02}, "core", 1),
         "law_guardian": _sk("治安守护", "police", 0.05, 3, "警方相关职业经验提升；赌场突袭时自己入狱概率降低。", {"casino_raid_jail_reduce": 0.15}, "survival", 3),
         "informant_network": _sk("线网经营", "police", 0.08, 4, "提升线人容量、打探质量，并降低线人维护成本。", {"informant_capacity_bonus": 1, "informant_maintain_discount": 0.08, "informant_intel_bonus": 0.06}, "core", 5),
         "warrant_specialist": _sk("法务专员", "search", 0.08, 3, "降低搜查令经验消耗与反贪调查阈值，但不再简单叠高成功率。", {"search_warrant_cost_reduce": 0.12, "anti_corruption_threshold_reduce": 0.05}, "core", 7),
@@ -633,9 +634,9 @@ CAREER_SKILLS: Dict[str, Dict[str, Dict]] = {
         "network_broker": _sk("佣金网络", "insurance", 0.08, 4, "保险玩法进入滚佣金阶段，强化长期收益。", {"insurance_commission_rate": 0.08, "insurance_sale_rebate": 0.04}, "core", 5),
     },
     "collector": {
-        "appraiser": _sk("鉴赏之眼", "collect", 0.12, 5, "收藏/鉴定职业经验提升；赌石收益与高价值产出概率加成。", {"gem_stone_gold_bonus": 0.15, "gem_stone_item_bonus": 0.1}, "core", 1),
+        "appraiser": _sk("鉴赏之眼", "collect", 0.12, 5, "收藏/鉴定职业经验提升；赌石金币与道具产出小幅加成。", {"gem_stone_gold_bonus": 0.025, "gem_stone_item_bonus": 0.03}, "core", 1),
         "exhibit_planner": _sk("展览策划", "exhibit", 0.08, 3, "展览类职业经验提升；宠物市场/购买宠物时身价鉴定有小概率暴击加成。", {"trade_value_crit_bonus": 0.05}, "survival", 3),
-        "restorer": _sk("藏品修复", "collect", 0.08, 4, "赌石和收藏之外，补上稳定收益与鉴定效率。", {"merchant_stall_bonus": 0.03, "gem_stone_item_bonus": 0.05}, "core", 5),
+        "restorer": _sk("藏品修复", "collect", 0.08, 4, "赌石和收藏之外，补上稳定收益与鉴定效率。", {"merchant_stall_bonus": 0.03, "gem_stone_item_bonus": 0.02}, "core", 5),
     },
     "phoenix": {
         "rebirth": _sk("涅槃", "all", 0.05, 5, "全活动经验提升；跳楼冷却缩短。", {}, "survival", 1),

@@ -22,6 +22,10 @@
   "notify_market_change_threshold": {"type": "float", "description": "市场波动通知阈值（0~1）", "default": 0.1, "hint": "例如 0.1 表示涨跌超 10% 时通知"},
   "hospital_enabled": {"type": "bool", "description": "是否开启医院/疾病系统", "default": true, "hint": "关闭后无疾病与医院"},
   "illegal_system_enabled": {"type": "bool", "description": "是否开启违禁品/黑市系统", "default": true, "hint": "关闭后违禁品黑市、使用、交易、销毁和相关犯罪入口不可用"},
+  "menu_image_enabled": {"type": "bool", "description": "是否启用图片菜单渲染（默认关闭，纯文本秒回）", "default": false, "hint": "开启后会调用 AstrBot t2i 服务渲染菜单图片，并带缓存与超时熔断；公共 t2i 较慢时建议关闭"},
+  "menu_image_timeout_seconds": {"type": "float", "description": "图片菜单渲染超时时间（秒）", "default": 3.5, "hint": "超时后自动降级纯文本并熔断 5 分钟，避免阻塞其他指令"},
+  "amulet_max_per_user": {"type": "int", "description": "每人最多持有护身符（102）数量", "default": 3, "hint": "防止富豪无限囤货永久免疫抢劫与暗杀"},
+  "energy_potion_daily_limit": {"type": "int", "description": "精力药水（101）每日使用次数上限", "default": 2, "hint": "防止买药无限刷冷却"},
 
   "purchase_cooldown": {
     "type": "int",
@@ -152,8 +156,8 @@
   "bank_interest_rate": {
     "type": "float",
     "description": "银行每小时利息率（复利）",
-    "default": 0.01,
-    "hint": "例如：0.01 表示 1%，采用复利计算"
+    "default": 0.004,
+    "hint": "例如：0.004 表示每小时 0.4%（24 小时复利约 10.06%）"
   },
   "bank_max_interest_time": {
     "type": "int",
@@ -267,7 +271,7 @@
   "lottery_3d_price": {"type": "int", "description": "3D彩票单注价格（金币）", "default": 100, "hint": ""},
   "lottery_mark_six_price": {"type": "int", "description": "六合彩单注价格（金币）", "default": 300, "hint": ""},
   "gem_stone_price": {"type": "int", "description": "赌石原石价格（金币）", "default": 500, "hint": ""},
-  "gem_stone_batch_max": {"type": "int", "description": "赌石单次最多开石数量", "default": 100, "hint": "/赌石 10 表示开10块原石"},
+  "gem_stone_batch_max": {"type": "int", "description": "赌石单次最多开石数量", "default": 20, "hint": "/赌石 10 表示开10块原石"},
   "hospital_disease_base_rate": {"type": "float", "description": "日常活动触发疾病基础概率（0~1）", "default": 0.01, "hint": "打工/训练等 1% 概率生病"},
   "hospital_item_disease_mult": {"type": "float", "description": "使用道具触发疾病概率倍数", "default": 1.0, "hint": "1.0 为默认，2.0 为双倍"},
   "antibiotic_drop_rate": {"type": "float", "description": "抗生素掉落概率（0~1）", "default": 0.005, "hint": "默认 0.5% 极低"},
@@ -612,9 +616,9 @@
   "crime_injury_probability": {"type": "float", "description": "犯罪类行为（抢劫/走私失败等）触发骨折或流血概率（0~1）", "default": 0.15, "hint": "默认 15%"},
   "smuggle_entry_cost": {"type": "int", "description": "走私玩法入场费（金币）—低/中级沿用", "default": 500, "hint": ""},
   "smuggle_cell_safe_rate": {"type": "float", "description": "走私格子安全概率（0~1）—已按难度拆分，此项作备用", "default": 0.6, "hint": "默认 60% 安全"},
-  "smuggle_reward_min": {"type": "int", "description": "走私成功奖励最小值（金币）—低/中级", "default": 3000, "hint": ""},
-  "smuggle_reward_max": {"type": "int", "description": "走私成功奖励最大值（金币）—低/中级", "default": 8000, "hint": ""},
-  "smuggle_fail_fine": {"type": "int", "description": "走私失败罚款（金币）", "default": 2000, "hint": ""},
+  "smuggle_reward_min": {"type": "int", "description": "走私成功奖励最小值（金币）—低级", "default": 3000, "hint": ""},
+  "smuggle_reward_max": {"type": "int", "description": "走私成功奖励最大值（金币）—低级", "default": 6000, "hint": ""},
+  "smuggle_fail_fine": {"type": "int", "description": "走私失败罚款（金币）", "default": 1500, "hint": ""},
   "smuggle_fail_jail_hours": {"type": "int", "description": "走私失败监禁时长（小时）", "default": 6, "hint": ""},
   "smuggle_fail_type": {"type": "string", "description": "走私失败惩罚类型", "default": "random", "hint": "fine_only=仅罚款 fine_jail=罚款+坐牢 random=随机"},
   "smuggle_high_entry_cost": {"type": "int", "description": "走私高级难度入场费（金币）", "default": 2000, "hint": ""},
@@ -641,9 +645,9 @@
     "hint": "默认 12 小时"
   },
   "frame_cost": {"type": "int", "description": "陷害他人所需金币", "default": 3000, "hint": ""},
-  "frame_success_rate": {"type": "float", "description": "陷害成功率（0~1）", "default": 0.1, "hint": "默认 10%"},
-  "frame_fail_fine": {"type": "int", "description": "陷害失败罚款（金币）", "default": 5000, "hint": ""},
-  "frame_fail_jail_hours": {"type": "int", "description": "陷害失败监禁时长（小时）", "default": 12, "hint": ""},
+  "frame_success_rate": {"type": "float", "description": "陷害成功率（0~1）", "default": 0.28, "hint": "默认 28%"},
+  "frame_fail_fine": {"type": "int", "description": "陷害失败罚款（金币）", "default": 3500, "hint": ""},
+  "frame_fail_jail_hours": {"type": "int", "description": "陷害失败监禁时长（小时）", "default": 8, "hint": ""},
   "frame_target_jail_hours": {"type": "int", "description": "陷害成功时目标监禁时长（小时）", "default": 24, "hint": ""},
   "informant_loyalty_decay_hours": {"type": "float", "description": "线人多少小时不联系会开始掉忠诚度", "default": 72, "hint": "默认 72 小时"},
   "informant_investigate_cost": {"type": "int", "description": "警察主动打探情报消耗金币", "default": 200, "hint": "打探情报指令消耗"},

@@ -12,7 +12,7 @@ _WELFARE_HELP = (
     "🎰 【福利彩票】玩法说明\n------------------\n规则：6个红球(1-33) + 1个蓝球(1-16)\n售价：200 金币/注\n指令：\n"
     "1. 机选：/福利彩票 机选 [注数]\n2. 自选：/福利彩票 1 5 10 15 20 25 8 (最后一位是蓝球)\n------------------\n"
     "🏆 奖级赔率（即买即开）：\n一等奖 (6+1): 10000倍 (200万)\n二等奖 (6+0): 1000倍 (20万)\n"
-    "三等奖 (5+1): 150倍 (3万)\n四等奖 (5+0, 4+1): 10倍 (2000)\n五等奖 (4+0, 3+1): 5倍 (1000)\n六等奖 (1+1, 2+1, 0+1): 3倍 (600)\n"
+    "三等奖 (5+1): 300倍 (6万)\n四等奖 (5+0, 4+1): 40倍 (8000)\n五等奖 (4+0, 3+1): 15倍 (3000)\n六等奖 (1+1, 2+1, 0+1): 6倍 (1200)\n"
 )
 _CASINO_SAVE_ERR = "❌ 赌场结算保存失败，已恢复原状态；请稍后重试。"
 _CASINO_META = {
@@ -27,12 +27,12 @@ def _welfare_prize(hr: int, hb: int) -> Tuple[int, str]:
     if hr == 6:
         return (10000, "一等奖") if hb else (1000, "二等奖")
     if hr == 5 and hb:
-        return 150, "三等奖"
+        return 300, "三等奖"
     if hr == 5 or (hr == 4 and hb):
-        return 10, "四等奖"
+        return 40, "四等奖"
     if hr == 4 or (hr == 3 and hb):
-        return 5, "五等奖"
-    return (3, "六等奖") if hb else (0, "未中奖")
+        return 15, "五等奖"
+    return (6, "六等奖") if hb else (0, "未中奖")
 
 
 class CasinoLotteryMixin:
@@ -120,8 +120,13 @@ class CasinoLotteryMixin:
             mult, desc = cp.slot_payout(a, b, c)
             return (1 if mult > 0 else -1), mult, False, (a, b, c, desc), False, False
         pet_list = opt["pet_list"]
-        is_mine = pet_list[cp.pet_race_run([v for _, v in pet_list])[0]][0] in user.get("pets", [])
-        return (1 if is_mine else -1), (2.5 if is_mine else 0.0), False, None, False, False
+        user_pets = set(user.get("pets", []) or ())
+        total_w = sum(max(1, v) for _, v in pet_list)
+        owned_w = sum(max(1, v) for pid, v in pet_list if pid in user_pets)
+        win_prob = owned_w / max(1, total_w)
+        race_mult = round(min(5.0, max(1.05, 0.92 / max(0.05, win_prob))), 2) if owned_w > 0 else 0.0
+        is_mine = pet_list[cp.pet_race_run([v for _, v in pet_list])[0]][0] in user_pets
+        return (1 if is_mine else -1), (race_mult if is_mine else 0.0), False, race_mult, False, False
 
     def _casino_round_header(self, game_type: str, idx: int, payout: int, out: int, amount: int, detail: Any, opt: Dict) -> str:
         if game_type == "blackjack":
@@ -132,7 +137,7 @@ class CasinoLotteryMixin:
         if game_type == "slots":
             a, b, c, desc = detail
             return f"🎰 老虎机 x{idx + 1} [{a}][{b}][{c}] {desc}\n{'✅ 赢 ' + str(payout) + ' 金币' if payout > 0 else '❌ 输'}"
-        return f"🏇 赛马 x{idx + 1}：你的宠物夺冠！获得 {int(amount * 2.5)} 金币"
+        return f"🏇 赛马 x{idx + 1}：你的宠物夺冠（动态赔率 {detail}x）！获得 {payout} 金币"
 
     async def _run_casino_game(self, game_type: str, group_id: str, user_id: str, amount: int, count: int, opt: Optional[Dict] = None) -> str:
         opt = opt or {}
@@ -168,10 +173,13 @@ class CasinoLotteryMixin:
                     cheat, out, mult = True, 1, cheat_mult
                 payout = int(amount * mult)
                 if out == 1 and payout > 0:
-                    if odds_bonus:
-                        payout = int(payout * (1.0 + self._get_career_effects(user).get("casino_odds_bonus", 0.0)))
+                    if odds_bonus and payout > amount:
+                        ob = min(0.05, max(0.0, float(self._get_career_effects(user).get("casino_odds_bonus", 0.0) or 0.0)))
+                        payout = amount + int((payout - amount) * (1.0 + ob))
                     cid = (user.get("career") or {}).get("id", "unemployed")
-                    payout = int(payout * self._get_career_status_modifiers(user, cid, "gamble").get("reward_mult", 1.0))
+                    rm = float(self._get_career_status_modifiers(user, cid, "gamble").get("reward_mult", 1.0) or 1.0)
+                    if payout > amount:
+                        payout = amount + int((payout - amount) * min(1.05, rm))
                 payout = min(payout, self.casino_manager.get_house_bankroll(group_id))
                 if payout > 0:
                     if out == 1:

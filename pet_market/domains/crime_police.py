@@ -384,7 +384,7 @@ class CrimePoliceMixin:
             if diff_in is None and (col is None or row is None):
                 d = state.get("difficulty")
                 tail = f"\n📊 当前进度：{d} 难度，已通过 {state.get('safe_count', 0)}/{SMUGGLE_DIFFICULTY[d]['need_safe']} 个安全格子" if d in SMUGGLE_DIFFICULTY else f"\n入场费：低级/中级 {self._cfg_int('smuggle_entry_cost', 500)} 金币，高级 {self._cfg_int('smuggle_high_entry_cost', 2000)} 金币"
-                yield event.plain_result("📦 【走私玩法】三档难度\n· 低级/中级：3×6 格子，连续 3 格安全即成功。任何职业可玩，成功率 50%，奖励普通道具+普通金额。\n· 高级：6×6 格子，连续 5 格安全即成功。仅走私贩子可玩，成功率 30%（走私犯最高+20%），有概率高级道具+大量金额。\n\n💡 开始：/走私 低级 或 /走私 中级 或 /走私 高级\n💡 选格：/走私 列 行  例：/走私 2 3" + tail); return
+                yield event.plain_result("📦 【走私玩法】三档难度\n· 低级：3×6 格子，连过 3 格（单格 68%），奖励 3000–6000 + 普通违禁品。\n· 中级：4×6 格子，连过 3 格（单格 60%），奖励 5500–10500 + 普通违禁品。\n· 高级：6×6 格子，连过 4 格（单格 52%，仅走私贩子，技能最高+18%），高额金币 + 概率高级道具。\n\n💡 开始：/走私 低级 或 /走私 中级 或 /走私 高级\n💡 选格：/走私 列 行  例：/走私 2 3" + tail); return
             if diff_in is not None and col is None and row is None:
                 if diff_in == "high" and user.get("career", {}).get("id") != "smuggler":
                     yield event.plain_result("❌ 高级走私仅限【走私贩子】职业。请先选择低级或中级，或更换职业。"); return
@@ -405,14 +405,19 @@ class CrimePoliceMixin:
                 if user.get("coins", 0) < ecost: yield event.plain_result(f"❌ 入场费需要 {ecost} 金币。"); return
                 user["coins"] -= ecost; state["paid"] = True
             eff, bsafe = self._get_career_effects(user), dcfg["base_safe_rate"]
-            if diff == "high":
-                bsafe = max(0.05, min(0.99, bsafe + min(dcfg["career_bonus_cap"], eff.get("smuggle_success_bonus", 0.0))) - eff.get("smuggle_pressure_risk", 0.0) * 0.25)
+            if dcfg.get("career_bonus_cap", 0) > 0:
+                bsafe = max(0.05, min(0.95, bsafe + min(dcfg["career_bonus_cap"], eff.get("smuggle_success_bonus", 0.0)) - eff.get("smuggle_pressure_risk", 0.0) * 0.25))
             if random.random() < bsafe:
                 sc += 1; state["safe_count"] = sc; user["smuggle_state"] = state
                 if sc < need:
                     self._save_user_data(gid, uid, user)
                     yield event.plain_result(f"✅ 格子 ({col},{row}) 安全！进度 {sc}/{need}，继续选择下一格。"); return
-                rmin, rmax, pool = (self._cfg_int("smuggle_reward_min", 3000), self._cfg_int("smuggle_reward_max", 8000), SMUGGLE_NORMAL_ITEM_IDS) if diff in ("low", "medium") else (self._cfg_int("smuggle_high_reward_min", 15000), self._cfg_int("smuggle_high_reward_max", 40000), SMUGGLE_ADVANCED_ITEM_IDS if random.random() < self._cfg_float("smuggle_high_advanced_item_prob", 0.35) else SMUGGLE_NORMAL_ITEM_IDS)
+                if diff == "low":
+                    rmin, rmax, pool = self._cfg_int("smuggle_reward_min", 3000), self._cfg_int("smuggle_reward_max", 6000), SMUGGLE_NORMAL_ITEM_IDS
+                elif diff == "medium":
+                    rmin, rmax, pool = int(self._cfg_int("smuggle_reward_min", 3000) * 1.8), int(self._cfg_int("smuggle_reward_max", 6000) * 1.75), SMUGGLE_NORMAL_ITEM_IDS
+                else:
+                    rmin, rmax, pool = self._cfg_int("smuggle_high_reward_min", 15000), self._cfg_int("smuggle_high_reward_max", 40000), (SMUGGLE_ADVANCED_ITEM_IDS if random.random() < self._cfg_float("smuggle_high_advanced_item_prob", 0.35) else SMUGGLE_NORMAL_ITEM_IDS)
                 rew = max(1, int(int(random.randint(rmin, rmax) * (1.0 + eff.get("smuggle_profit_bonus", 0.0))) * self._get_career_status_modifiers(user, "smuggler", "smuggle").get("reward_mult", 1.0)))
                 iid = random.choice(pool); it = SHOP_ITEMS.get(iid, {}); inv = user.setdefault("inventory", {}); inv[iid] = inv.get(iid, 0) + 1
                 user["coins"], user["smuggle_state"] = user.get("coins", 0) + rew, {}
@@ -427,7 +432,7 @@ class CrimePoliceMixin:
             user["smuggle_state"] = {}
             fc = self._cfg("smuggle_fail_type", "random")
             ftype = fc if fc in ("fine_only", "fine_jail") else random.choice(["fine_only", "fine_jail"])
-            fine, jh = max(0, int(self._cfg_int("smuggle_fail_fine", 2000) * eff.get("fine_mult", 1.0))), max(1, int(self._cfg_int("smuggle_fail_jail_hours", 6) * eff.get("jail_time_mult", 1.0)))
+            fine, jh = max(0, int(self._cfg_int("smuggle_fail_fine", 1500) * eff.get("fine_mult", 1.0))), max(1, int(self._cfg_int("smuggle_fail_jail_hours", 6) * eff.get("jail_time_mult", 1.0)))
             user["coins"] = max(0, user.get("coins", 0) - fine)
             msgs = [f"🚨 格子 ({col},{row}) 被查！走私失败！", f"💸 罚款 {fine} 金币。"]
             if ftype == "fine_jail":

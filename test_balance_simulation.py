@@ -33,9 +33,19 @@ def test_gem_stone_probabilities_and_rewards_remain_bounded():
     random.seed(20260711)
     rewards = [casino_prison.gem_stone_open()["gold"] for _ in range(ROUNDS)]
     assert min(rewards) >= 0
-    assert max(rewards) <= 15_000
-    # Detect accidental order-of-magnitude inflation in either probabilities or ranges.
-    assert 500 <= sum(rewards) / ROUNDS <= 1_200
+    assert max(rewards) <= 10_000
+    # Base gold EV must stay strictly below the 500-coin ticket price to prevent infinite money printing.
+    assert 300 <= sum(rewards) / ROUNDS <= 450
+
+
+def test_mark_six_expected_return_is_healthy_and_below_break_even():
+    random.seed(20260711)
+    total_mult = sum(
+        casino_prison.lottery_mark_six_match([1, 2, 3, 4, 5, 6], 7, casino_prison.lottery_mark_six_draw())[0]
+        for _ in range(ROUNDS)
+    )
+    rtp = total_mult / ROUNDS
+    assert 0.30 <= rtp < 1.0
 
 
 def test_pet_race_higher_value_contestant_wins_more_often():

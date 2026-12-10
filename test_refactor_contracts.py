@@ -582,6 +582,63 @@ class TestRefactorContracts(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_menu_instant_text_no_tx_lock_and_p0_p1_balance_guards(self):
+        from unittest.mock import patch
+        at_cls = sys.modules["astrbot.api.message_components"].At
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, u1 = "10088", "60001"
+                    ev = lambda txt, ats=(): _FakeEvent(gid, u1, txt, ats=ats, at_cls=at_cls)
+
+                    # 1. Menu returns instant text without acquiring _persistence_transaction_lock
+                    async with plugin._persistence_transaction_lock:
+                        out = await asyncio.wait_for(_collect_outputs(plugin.crime_menu(ev("/黑市菜单"))), timeout=1.0)
+                    self.assertIn("/暗杀", out)
+
+                    # 2. Amulet 102 holding cap (max 3) & Energy Potion 101 daily limit (max 2) & preserves assassinate cd
+                    d1 = plugin._get_user_data(gid, u1)
+                    d1["coins"] = 100000
+                    plugin._save_user_data(gid, u1, d1)
+                    out = await _collect_outputs(plugin.buy_item(ev("/购买道具 102 *4")))
+                    self.assertIn("最多持有 3", out)
+                    out = await _collect_outputs(plugin.buy_item(ev("/购买道具 102 *3")))
+                    self.assertIn("购买成功", out)
+
+                    await _collect_outputs(plugin.buy_item(ev("/购买道具 101 *3")))
+                    d1 = plugin._get_user_data(gid, u1)
+                    now = int(time.time())
+                    d1["cooldowns"] = {"work": now, "assassinate": now}
+                    plugin._save_user_data(gid, u1, d1)
+                    out1 = await _collect_outputs(plugin.use_item(ev("/使用道具 101")))
+                    self.assertIn("1/2", out1)
+                    cds = plugin._get_user_data(gid, u1)["cooldowns"]
+                    self.assertNotIn("work", cds)
+                    self.assertIn("assassinate", cds)
+                    await _collect_outputs(plugin.use_item(ev("/使用道具 101")))
+                    out3 = await _collect_outputs(plugin.use_item(ev("/使用道具 101")))
+                    self.assertIn("使用上限", out3)
+
+                    # 3. PPO insurance waives accidental injury bill & discounts hospital treatment more than HMO
+                    d1 = plugin._get_user_data(gid, u1)
+                    d1["active_insurance"], d1["insurance_expiry"] = "ppo", now + 86400
+                    with patch("pet_market.helpers.random.random", return_value=0.0):
+                        inj = plugin._try_injury_event(gid, u1, d1, 1.0)
+                    self.assertIsNotNone(inj)
+                    self.assertEqual(inj[1], 0)
+                    self.assertEqual(inj[2], 0)
+                    self.assertIn("PPO", inj[0])
+
+                    # 4. Daily checkin safe drop pool never contains illegal contraband
+                    for iid in self.main_mod.CHECKIN_SAFE_DROP_ITEM_IDS:
+                        self.assertFalse(plugin._is_illegal_item(iid))
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -370,7 +370,7 @@ class PrisonMixin:
         if tid == uid: yield event.plain_result("❌ 不能陷害自己。"); return
         if (sb := self._check_shift_block_illegal(gid, uid))[0]: yield event.plain_result(sb[1]); return
         if self._check_jailed(gid, uid)[0]: yield event.plain_result("🔒 监狱中无法陷害他人。"); return
-        fc, fr, ff, fjh = self._cfg_int("frame_cost", 3000), self._cfg_float("frame_success_rate", 0.1), self._cfg_int("frame_fail_fine", 5000), self._cfg_int("frame_fail_jail_hours", 12)
+        fc, fr, ff, fjh = self._cfg_int("frame_cost", 3000), self._cfg_float("frame_success_rate", 0.28), self._cfg_int("frame_fail_fine", 3500), self._cfg_int("frame_fail_jail_hours", 8)
         async with self._sorted_pair_locks(gid, uid, tid):
             user, tgt = self._get_user_data(gid, uid), self._get_user_data(gid, tid)
             if user.get("coins", 0) < fc: yield event.plain_result(f"❌ 陷害需要 {fc} 金币。"); return

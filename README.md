@@ -98,14 +98,15 @@
 
 ## ⚙️ 关键配置说明（WebUI）
 
-全部 336 项参数定义在 [_conf_schema.json](_conf_schema.json) 中，群内可发送 `/配置帮助` 查看调参指南。以下是管理员最常关注的重点项：
+全部配置参数定义在 [_conf_schema.json](_conf_schema.json) 中，群内可发送 `/配置帮助` 查看调参指南。以下是管理员最常关注的重点项：
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `admin_uins` | `[]` | 管理员 QQ 号列表（首次部署务必填写） |
+| `menu_image_enabled` / `menu_image_timeout_seconds` | `false` / `3.5` | 默认直出纯文本毫秒级菜单；开启图片渲染后支持缓存、超时与故障熔断回退 |
 | `idle_max_hours` / `idle_min_hours` | `72` / `20` | 挂机最大累计小时数与最短结算间隔 |
 | `work_cooldown` / `train_cooldown` | `3600` / `86400` | 打工与训练冷却时长（秒） |
-| `bank_interest_rate` / `loan_interest_rate` | `0.01` / `0.05` | 银行存款与贷款每小时复利利率 |
+| `bank_interest_rate` / `loan_interest_rate` | `0.004` / `0.05` | 银行存款与贷款每小时复利利率 |
 | `loan_interest_max_multiplier` | `1.0` | 欠款达到本金 `(1 + 倍率)` 触发强制清算；填 `0` 关闭自动清算 |
 | `aml_enabled` / `aml_suspicious_transfer_min_amount` | `true` / `10000` | 负债玩家大额转账洗钱风控与冻结阈值 |
 | `market_trade_cooldown_seconds` | `300` | 金融市场买卖冷却时长（秒，默认 5 分钟） |

@@ -773,8 +773,9 @@ class HelpersMixin:
     def _try_injury_event(self, group_id: str, user_id: str, user_data: Dict, base_prob: float = 0.01) -> Optional[Tuple[str, int, int]]:
         if random.random() >= base_prob: return None
         bill, copay = int(self.config.get("injury_bill_uninsured", 5000)), int(self.config.get("injury_copay_insured", 200))
-        has_ins, _ = self._has_active_insurance(user_data); um = self._get_world_news_effects().get("uninsured_medical_mult", 1.0)
-        cost = copay if has_ins else int(bill * um)
+        has_ins, ins_type = self._has_active_insurance(user_data); um = self._get_world_news_effects().get("uninsured_medical_mult", 1.0)
+        is_ppo = has_ins and ins_type == "ppo"
+        cost = 0 if is_ppo else (copay if has_ins else int(bill * um))
         coins, md, eff = user_data.get("coins", 0), user_data.get("medical_debt", 0), self._get_career_effects(user_data)
         medicaid, val = (user_data.get("career") or {}).get("id", "unemployed") == "medical_bankrupt", user_data.get("value", 100)
         cost = 0 if (medicaid and val <= 200) else (max(0, int(cost * (1.0 - eff.get("medical_cost_reduce", 0.0)))) if cost > 0 else cost)
@@ -782,7 +783,7 @@ class HelpersMixin:
         user_data["coins"], user_data["medical_debt"] = max(0, coins - paid), md + dadd
         if dadd > 0 and md + dadd >= 10000:
             st = user_data.setdefault("achievement_stats", {}); st["medical_bankrupt"] = st.get("medical_bankrupt", 0) + 1
-        msg = "🏥 意外受伤！" + (f" 保险生效，仅需 Copay {copay} 金币。" if has_ins else " 白卡(Medicaid)生效，免费治疗。" if medicaid and val <= 200 else f" 天价账单 {cost} 金币！") + (f" 支付 {paid} 金币。" if paid > 0 else "") + (f" 余额不足，医疗欠债 +{dadd}。" if dadd > 0 else "")
+        msg = "🏥 意外受伤！" + (" PPO 高级保险生效，本次全额报销免付！" if is_ppo else f" HMO 保险生效，仅需 Copay {copay} 金币。" if has_ins else " 白卡(Medicaid)生效，免费治疗。" if medicaid and val <= 200 else f" 天价账单 {cost} 金币！") + (f" 支付 {paid} 金币。" if paid > 0 else "") + (f" 余额不足，医疗欠债 +{dadd}。" if dadd > 0 else "")
         return (msg, paid, dadd)
 
     def _add_antibiotic_to_inventory(self, group_id: str, user_id: str, user_data: Dict) -> bool:
@@ -991,8 +992,8 @@ class HelpersMixin:
             return f"用户{user_id[-4:]}"
         except Exception as e: logger.error(f"[宠物市场] 获取用户昵称异常: {user_id}, {e}"); return f"用户{user_id[-4:]}"
 
-    def _get_bank_limit(self, level: int) -> int: return int(self.config.get("bank_initial_limit", 1000) * (1.2 ** (level - 1)))
-    def _get_upgrade_cost(self, level: int) -> int: return int(100 * (1.5 ** (level - 1)))
+    def _get_bank_limit(self, level: int) -> int: return int(self.config.get("bank_initial_limit", 1000) * (1.35 ** (level - 1)))
+    def _get_upgrade_cost(self, level: int) -> int: return int(150 * (1.38 ** (level - 1)))
 
     @staticmethod
     def _tiered_value_curve(pet_value: int, base: int, r1: float, r2: float, r3: float) -> int:
@@ -1365,7 +1366,7 @@ class HelpersMixin:
         max_hours = int(self.config.get("bank_max_interest_time", 24))
         elapsed_hours = max(0, (now - last_interest) // 3600); hours = min(elapsed_hours, max_hours)
         if hours < 1: return 0
-        interest = self._calculate_compound_interest(bank, self.config.get("bank_interest_rate", 0.01), hours)
+        interest = self._calculate_compound_interest(bank, self.config.get("bank_interest_rate", 0.004), hours)
         if interest > 0: user["coins"] = user.get("coins", 0) + interest
         user["last_interest_time"] = now if elapsed_hours > max_hours else last_interest + hours * 3600
         return interest

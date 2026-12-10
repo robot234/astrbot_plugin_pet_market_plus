@@ -56,9 +56,20 @@ def _state_guarded_command(function):
     return guarded
 
 
+_NO_TX_LOCK_COMMANDS = frozenset({
+    "pet_menu", "basic_menu", "casino_menu", "finance_menu", "crime_menu",
+    "police_menu", "prison_menu", "rank_menu", "admin_menu", "config_help", "market_help",
+})
+
+
 def _guard_public_async_commands(cls):
     for name, fn in list(vars(cls).items()):
-        if not name.startswith("_") and inspect.isasyncgenfunction(fn) and not getattr(fn, "_pet_state_guarded", False):
+        if (
+            not name.startswith("_")
+            and name not in _NO_TX_LOCK_COMMANDS
+            and inspect.isasyncgenfunction(fn)
+            and not getattr(fn, "_pet_state_guarded", False)
+        ):
             wrapped = _state_guarded_command(fn)
             wrapped._pet_state_guarded = True
             setattr(cls, name, wrapped)
@@ -155,9 +166,13 @@ def _register_command_routes(cls):
             _entry.__name__, _entry.__qualname__, _entry.__module__ = mname, f"{cls.__name__}.{mname}", __name__
             return _entry
 
-        handler = _state_guarded_command(_make_handler(impl, method_name))
+        raw_handler = _make_handler(impl, method_name)
+        if method_name in _NO_TX_LOCK_COMMANDS:
+            handler = raw_handler
+        else:
+            handler = _state_guarded_command(raw_handler)
+            handler._pet_state_guarded = True
         handler.__name__, handler.__qualname__, handler.__module__ = method_name, f"{cls.__name__}.{method_name}", __name__
-        handler._pet_state_guarded = True
         handler = (filter.command(command_name, alias=set(aliases)) if aliases else filter.command(command_name))(handler)
         setattr(cls, method_name, handler)
     return cls

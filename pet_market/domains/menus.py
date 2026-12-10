@@ -1,4 +1,6 @@
 """Domain commands mixin: unified modular menus."""
+import asyncio
+import time
 from typing import Dict, List
 
 from astrbot.api import logger
@@ -173,21 +175,44 @@ class MenuMixin:
         key_map = {sec["key"]: sec for sec in self._build_menu_sections()}
         return [fast_clone(key_map[k]) for k in keys if k in key_map]
 
+    @staticmethod
+    def _format_text_menu(title: str, sections: List[Dict], footer: str = "") -> str:
+        lines = [title, "=" * 22]
+        for sec in sections:
+            lines.append(f"\n【{sec['name']}】")
+            for it in sec["items"]:
+                lines.append(f"• {it['cmd']} — {it['desc']}")
+        if footer:
+            lines.extend(["", footer])
+        return "\n".join(lines)
+
     async def _send_menu_sections(self, event: AstrMessageEvent, title: str, sections: List[Dict], footer: str = ""):
+        if not self._cfg_bool("menu_image_enabled", False):
+            yield event.plain_result(self._format_text_menu(title, sections, footer))
+            return
+        cache = getattr(self, "_menu_image_cache", None)
+        if cache is None:
+            cache = self._menu_image_cache = {}
+        now = time.time()
+        cache_key = (title, footer, tuple(s.get("name", "") for s in sections))
+        if (cached_url := cache.get(cache_key)):
+            yield event.image_result(cached_url)
+            return
+        if now < getattr(self, "_menu_render_blocked_until", 0.0):
+            yield event.plain_result(self._format_text_menu(title, sections, footer))
+            return
         menu_data = {"title": title, "sections": sections, "footer": footer, "items": [it for s in sections for it in s["items"]]}
         try:
-            url = await self.html_render(self._load_template(MENU_TEMPLATE), menu_data)
-            yield event.image_result(url)
+            timeout_sec = max(1.0, self._cfg_float("menu_image_timeout_seconds", 3.5))
+            url = await asyncio.wait_for(self.html_render(self._load_template(MENU_TEMPLATE), menu_data), timeout=timeout_sec)
+            if url:
+                cache[cache_key] = url
+                yield event.image_result(url)
+                return
         except Exception as e:
-            logger.error(f"[宠物市场] 菜单图片生成失败: {e}，使用纯文本兜底")
-            lines = [title, "=" * 24, ""]
-            for sec in sections:
-                lines.append(f"【{sec['name']}】")
-                for it in sec["items"]:
-                    lines.extend([f"  {it['cmd']}", f"    {it['desc']}"])
-                lines.append("")
-            lines.append(footer or "💡 提示：图片菜单生成失败，显示文本版本")
-            yield event.plain_result("\n".join(lines))
+            self._menu_render_blocked_until = now + 300.0
+            logger.warning(f"[宠物市场] 菜单图片生成超时/失败({e})，已切换纯文本并熔断远程渲染 5 分钟")
+        yield event.plain_result(self._format_text_menu(title, sections, footer))
 
     async def _yield_menu(self, event: AstrMessageEvent, title: str, keys: List[str], footer: str = ""):
         async for res in self._send_menu_sections(event, title, self._find_menu_sections(keys), footer=footer):

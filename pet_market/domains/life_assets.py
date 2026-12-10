@@ -349,6 +349,10 @@ class LifeAssetsMixin:
                 max_ab, cur = self._cfg_int("antibiotic_max_per_user", 2), user.get("inventory", {}).get("303", 0)
                 if cur + cnt > max_ab:
                     yield event.plain_result(f"❌ 抗生素为管制药品，每人最多持有 {max_ab} 个，你已有 {cur} 个。"); return
+            if iid == "102":
+                max_am, cur = self._cfg_int("amulet_max_per_user", 3), user.get("inventory", {}).get("102", 0)
+                if cur + cnt > max_am:
+                    yield event.plain_result(f"❌ 护身符每人最多持有 {max_am} 个，你已有 {cur} 个。"); return
             cb = user.get("coins", 0)
             if cb < total:
                 yield event.plain_result(f"❌ 余额不足！购买 {cnt} 个 {item['name']} 需要 {total} 金币。"); return
@@ -423,10 +427,23 @@ class LifeAssetsMixin:
             return "\n".join(lines) + "\n", True, None
         if iid == "101":
             if cnt > 1: return "❌ 此道具一次只能使用 1 个。", False, None
-            user["cooldowns"] = {}
+            today = datetime.now().strftime("%Y-%m-%d")
+            dlim = max(1, self._cfg_int("energy_potion_daily_limit", 2))
+            pstat = user.get("potion_101_daily")
+            used_today = int(pstat.get("count", 0) or 0) if isinstance(pstat, dict) and pstat.get("date") == today else 0
+            if used_today >= dlim:
+                return f"❌ 精力药水今日已达使用上限（{used_today}/{dlim} 次），请明天再用。", False, None
+            user["potion_101_daily"] = {"date": today, "count": used_today + 1}
+            cds = user.get("cooldowns")
+            if isinstance(cds, dict):
+                for k in ("work", "train", "purchase", "release", "pk", "transfer", "escape", "market_trade"):
+                    cds.pop(k, None)
             for pid in user.get("pets", []):
-                pd = self._get_user_data(gid, pid); pd["cooldowns"] = {}; self._save_user_data(gid, pid, pd)
-            return "🧪 精力焕发！所有冷却时间（含宠物训练）已重置！", True, None
+                pd = self._get_user_data(gid, pid)
+                pcds = pd.get("cooldowns")
+                if isinstance(pcds, dict): pcds.pop("train", None)
+                self._save_user_data(gid, pid, pd)
+            return f"🧪 精力焕发！常规冷却（打工/训练/买卖/PK/转账/股市）已重置（今日 {used_today + 1}/{dlim} 次，高危犯罪/暗杀冷却不受影响）！", True, None
         if iid == "102":
             return f"🧿 护身符无需主动使用，放在背包自动生效。(当前库存: {user.get('inventory', {}).get(iid)} 个)", False, None
         if iid == "122":
@@ -557,8 +574,10 @@ class LifeAssetsMixin:
             cost = self._calc_disease_cost(did, diseases[did])
             eff, cid = self._get_career_effects(user), (user.get("career") or {}).get("id", "unemployed")
             smods = self._get_career_status_modifiers(user, cid, "heal")
+            has_ins, ins_type = self._has_active_insurance(user)
+            ins_mult = 0.4 if (has_ins and ins_type == "ppo") else (0.7 if (has_ins and ins_type == "hmo") else 1.0)
             if cost > 0:
-                cost = max(0, int(int(int(cost * (1.0 - eff.get("medical_cost_reduce", 0.0))) * (1.0 - eff.get("doctor_treat_discount", 0.0))) * smods.get("cost_mult", 1.0)))
+                cost = max(0, int(int(int(int(cost * ins_mult) * (1.0 - eff.get("medical_cost_reduce", 0.0))) * (1.0 - eff.get("doctor_treat_discount", 0.0))) * smods.get("cost_mult", 1.0)))
             cb = user.get("coins", 0)
             if cb < cost:
                 yield event.plain_result(f"❌ 治疗{DISEASES[did]['name']}需要 {cost} 金币，余额不足。"); return
@@ -607,7 +626,9 @@ class LifeAssetsMixin:
             cost = sum(self._calc_disease_cost(d, info) for d, info in pdis.items())
             eff = self._get_career_effects(user)
             smods = self._get_career_status_modifiers(user, (user.get("career") or {}).get("id", "unemployed"), "heal")
-            cost = max(0, int(int(cost * (1.0 - eff.get("doctor_pet_treat_discount", 0.0))) * smods.get("cost_mult", 1.0)))
+            has_ins, ins_type = self._has_active_insurance(user)
+            pet_ins_mult = 0.4 if (has_ins and ins_type == "ppo") else 1.0
+            cost = max(0, int(int(int(cost * pet_ins_mult) * (1.0 - eff.get("doctor_pet_treat_discount", 0.0))) * smods.get("cost_mult", 1.0)))
             cb = user.get("coins", 0)
             if cb < cost:
                 yield event.plain_result(f"❌ 治疗 {tn} 需要 {cost} 金币，余额不足。"); return
@@ -688,7 +709,7 @@ class LifeAssetsMixin:
             if ic: lines.extend(["", *ilines])
             lines.extend(rlines); lines.extend(crews)
             if random.random() < 0.2:
-                iid = random.choice(list(SHOP_ITEMS)); it = SHOP_ITEMS[iid]
+                iid = random.choice(CHECKIN_SAFE_DROP_ITEM_IDS); it = SHOP_ITEMS[iid]
                 inv = user.setdefault("inventory", {}); inv[iid] = inv.get(iid, 0) + 1
                 lines.append(f"🎁 幸运爆棚！额外获得：{it['icon']} {it['name']} x1")
             if gtip := self._settle_illegal_software(gid, uid, user):

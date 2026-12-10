@@ -29,7 +29,7 @@ class BankingMixin:
             self._save_user_data(gid, uid, user)
             bank, level, coins, loan = user.get("bank", 0), user.get("bank_level", 1), user.get("coins", 0), user.get("loan_amount", 0)
             limit, next_cost = self._get_bank_limit(level), self._get_upgrade_cost(level)
-            rate = self.config.get("bank_interest_rate", 0.01)
+            rate = self.config.get("bank_interest_rate", 0.004)
             now = int(time.time())
             max_h = int(self.config.get("bank_max_interest_time", 24))
             hours = min(max(0, (now - min(int(user.get("last_interest_time", now)), now)) // 3600), max_h)
@@ -74,8 +74,8 @@ class BankingMixin:
             yield event.plain_result(f"✅ 升级成功！信用等级提升至 Lv.{user['bank_level']}\n📦 新存储上限：{self._get_bank_limit(user['bank_level'])} 金币\n💰 消耗 {cost} 金币\n{self._format_amount_change(before, user['coins'], '💵 余额')}")
 
     async def bank_interest_rate(self, event: AstrMessageEvent):
-        rate, mh = self.config.get("bank_interest_rate", 0.01), self.config.get("bank_max_interest_time", 24)
-        yield event.plain_result(f"【💹 银行利息说明】\n📈 每小时利率：{rate * 100}%\n🔄 计息方式：复利\n⏰ 最大计息时间：{mh} 小时\n\n示例：存款1000金币，24小时后：\n利息 = 1000 × (1.01)^24 - 1000 ≈ {self._calculate_compound_interest(1000, rate, mh)} 金币")
+        rate, mh = self.config.get("bank_interest_rate", 0.004), self.config.get("bank_max_interest_time", 24)
+        yield event.plain_result(f"【💹 银行利息说明】\n📈 每小时利率：{rate * 100:.2f}%\n🔄 计息方式：复利\n⏰ 最大计息时间：{mh} 小时\n\n示例：存款1000金币，{mh}小时后：\n利息 = 1000 × ({1 + rate:.4f})^{mh} - 1000 ≈ {self._calculate_compound_interest(1000, rate, mh)} 金币")
 
     async def collect_interest(self, event: AstrMessageEvent):
         gid, uid = self._event_ctx(event)
@@ -93,7 +93,7 @@ class BankingMixin:
             if hours < 1:
                 yield event.plain_result("❌ 暂无利息可领取（至少需要1小时）。")
                 return
-            interest = self._calculate_compound_interest(bank, self.config.get("bank_interest_rate", 0.01), hours)
+            interest = self._calculate_compound_interest(bank, self.config.get("bank_interest_rate", 0.004), hours)
             user["last_interest_time"] = now if elapsed_hours > max_hours else last_interest + hours * 3600
             before = user.get("coins", 0)
             user["coins"] = before + interest
