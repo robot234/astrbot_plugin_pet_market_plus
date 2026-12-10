@@ -202,7 +202,12 @@ class BankingMixin:
             yield event.plain_result(f"✅ 还款成功！支付 {repay} 金币。\n💸 剩余欠款：{user['loan_amount']} (本金 {user['loan_principal']})\n{self._format_amount_change(coins, user['coins'], '💵 余额')}")
 
     def _get_personal_loan_requests(self, group_id: str) -> list:
-        return self.pet_data.setdefault(group_id, {}).setdefault("_personal_loan_requests", [])
+        gd = self.pet_data.setdefault(group_id, {})
+        if not isinstance(gd, dict): gd = self.pet_data[group_id] = {}
+        reqs = gd.get("_personal_loan_requests")
+        if not isinstance(reqs, list): reqs = gd["_personal_loan_requests"] = []
+        elif any(not isinstance(r, dict) for r in reqs): reqs[:] = [r for r in reqs if isinstance(r, dict)]
+        return reqs
 
     def _find_pending_loan_request(self, group_id: str, borrower_id: str, lender_id: str) -> Optional[Dict]:
         for i, r in enumerate(self._get_personal_loan_requests(group_id)):

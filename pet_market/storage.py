@@ -1096,8 +1096,15 @@ class StorageMixin:
     def _get_group_informants(self, officer_data: Dict, group_id: str, ensure: bool = False) -> Dict:
         bg = officer_data.get("informants_by_group"); bg = bg if isinstance(bg, dict) else {}
         if (leg := officer_data.get("informants")) and isinstance(leg, dict) and group_id not in bg: bg[group_id] = fast_clone(leg)
-        if ensure: bg.setdefault(group_id, {})
-        officer_data["informants_by_group"] = bg; return bg.get(group_id, {})
+        raw_grp = bg.get(group_id)
+        if not isinstance(raw_grp, dict):
+            raw_grp = {}
+            if ensure or group_id in bg: bg[group_id] = raw_grp
+        elif any(not isinstance(v, dict) for v in raw_grp.values()):
+            raw_grp = bg[group_id] = {str(k): v for k, v in raw_grp.items() if isinstance(v, dict)}
+        elif ensure:
+            bg.setdefault(group_id, raw_grp)
+        officer_data["informants_by_group"] = bg; return raw_grp
 
     def _normalize_global_user_storage(self):
         self._invalidate_user_cache(); norm: Dict[str, Dict] = {}
@@ -1212,7 +1219,9 @@ class StorageMixin:
         self._check_value_zero_and_unlock(data, group_id, user_id)
 
     def _get_pets_in_group(self, group_id: str) -> Dict:
-        gd = self.pet_data.get(str(group_id), {}); return gd if isinstance(gd, dict) else {}
+        gd = self.pet_data.get(str(group_id), {})
+        if not isinstance(gd, dict): return {}
+        return {str(u): d for u, d in gd.items() if not str(u).startswith("_") and isinstance(d, dict)}
 
     def _get_user_pets(self, user_data: Dict) -> List[str]:
         if not isinstance(user_data, dict): return []

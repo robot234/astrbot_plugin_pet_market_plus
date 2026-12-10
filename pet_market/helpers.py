@@ -1184,7 +1184,10 @@ class HelpersMixin:
 
     def _get_group_meta(self, group_id: str, key: str, default):
         gd = self.pet_data.setdefault(group_id, {})
-        if key not in gd: gd[key] = fast_clone(default)
+        if not isinstance(gd, dict): gd = self.pet_data[group_id] = {}
+        cur = gd.get(key)
+        if key not in gd or not isinstance(cur, type(default)):
+            gd[key] = fast_clone(default)
         return gd[key]
 
     def _ensure_daily_commissions(self, user_data: Dict) -> Dict:
@@ -1202,16 +1205,23 @@ class HelpersMixin:
     def _get_pet_contest_state(self, group_id: str) -> Dict:
         today = _today_str(); c = self._get_group_meta(group_id, "_pet_contest", {"date": today, "type": "选美", "entries": {}, "votes": {}})
         if c.get("date") != today: c.clear(); c.update({"date": today, "type": random.choice(list(PET_CONTEST_TYPES)), "entries": {}, "votes": {}})
+        if not isinstance(c.get("entries"), dict): c["entries"] = {}
+        else:
+            bad_e = [k for k, v in c["entries"].items() if not isinstance(v, dict)]
+            for k in bad_e: c["entries"].pop(k, None)
+        if not isinstance(c.get("votes"), dict): c["votes"] = {}
         return c
 
     def _settle_pet_contest_if_needed(self, group_id: str) -> Optional[str]:
         today = _today_str(); c = self._get_group_meta(group_id, "_pet_contest", {"date": today, "type": "选美", "entries": {}, "votes": {}})
         if c.get("date") == today: return None
-        ents, ct, od = c.get("entries", {}) or {}, c.get("type", "选美"), c.get("date", "")
+        raw_ents = c.get("entries")
+        ents = {k: v for k, v in raw_ents.items() if isinstance(v, dict)} if isinstance(raw_ents, dict) else {}
+        ct, od = c.get("type", "选美"), c.get("date", "")
         if not ents:
             c.clear(); c.update({"date": today, "type": random.choice(list(PET_CONTEST_TYPES)), "entries": {}, "votes": {}}); self._mark_dirty()
             return "🎪 昨日宠物比赛无人报名，新一轮比赛已刷新。"
-        ranked, rb, pod = sorted(ents.items(), key=lambda x: x[1].get("score", 0), reverse=True), int(PET_CONTEST_TYPES.get(ct, {}).get("reward", 260)), []
+        ranked, rb, pod = sorted(ents.items(), key=lambda x: int(x[1].get("score", 0) or 0), reverse=True), int(PET_CONTEST_TYPES.get(ct, {}).get("reward", 260)), []
         for idx, (pid, ent) in enumerate(ranked[:3], 1):
             oid = ent.get("owner_id", ""); pet, own = self._get_user_data(group_id, pid), (self._get_user_data(group_id, oid) if oid else None)
             rew = max(40, int(rb * (1.0, 0.6, 0.35)[idx - 1])); ttl = ("冠军", "亚军", "季军")[idx - 1]
@@ -1235,7 +1245,33 @@ class HelpersMixin:
         cbonus = int(self._get_club_bonuses(group_id, master_data).get("contest_score_bonus", 0.0))
         return int(pet.get("value", 100) / 20) + int(soc["bond"] * sw) + sum(1 for v in eq.values() if v) * 8 + int((soc["pk_mult"] + prog.get("pk_mult", 0.0)) * 100 * pw) + int(prog.get("social_mult", 0.0) * 100 * sw) + cbonus
 
-    def _get_clubs(self, group_id: str) -> Dict: return self._get_group_meta(group_id, "_clubs", {})
+    @staticmethod
+    def _normalize_club_members(info: Dict) -> Dict[str, Dict]:
+        raw = info.get("members")
+        if isinstance(raw, dict):
+            if all(isinstance(v, dict) for v in raw.values()): return raw
+            norm = {str(k): (v if isinstance(v, dict) else {"role": "成员", "contrib": _nonneg_int(v)}) for k, v in raw.items()}
+            info["members"] = norm; return norm
+        if isinstance(raw, list):
+            lid = str(info.get("leader_id", "") or "")
+            norm = {}
+            for item in raw:
+                if isinstance(item, dict) and item.get("user_id"):
+                    uid = str(item["user_id"]); norm[uid] = {"role": str(item.get("role") or ("团长" if uid == lid else "成员")), "contrib": _nonneg_int(item.get("contrib", 0))}
+                elif isinstance(item, (str, int)) and str(item):
+                    uid = str(item); norm[uid] = {"role": "团长" if uid == lid else "成员", "contrib": 0}
+            info["members"] = norm; return norm
+        info["members"] = {}; return info["members"]
+
+    def _get_clubs(self, group_id: str) -> Dict:
+        clubs = self._get_group_meta(group_id, "_clubs", {})
+        bad = [k for k, v in list(clubs.items()) if not isinstance(v, dict)]
+        if bad:
+            for k in bad: clubs.pop(k, None)
+            self._mark_dirty()
+        for info in clubs.values():
+            self._normalize_club_members(info)
+        return clubs
 
     def _get_club_level_info(self, weekly_contrib: int) -> Tuple[int, str, float, float]:
         wc = max(0, int(weekly_contrib or 0))
@@ -1251,7 +1287,9 @@ class HelpersMixin:
         if not isinstance(info, dict): return out
         _, _, wm, tm = self._get_club_level_info(int(info.get("weekly_contrib", 0) or 0))
         out["work_mult"] += wm; out["train_mult"] += tm
-        role = (user_data.get("club_role") or (info.get("members") or {}).get(str(user_data.get("user_id", "")), {}).get("role") or "").strip()
+        members = self._normalize_club_members(info)
+        m_entry = members.get(str(user_data.get("user_id", "")))
+        role = (user_data.get("club_role") or (m_entry.get("role") if isinstance(m_entry, dict) else "") or "").strip()
         for k, v in _CLUB_ROLE_BONUSES.get(role, {}).items():
             out[k] = out.get(k, 0.0) + v
         return out
@@ -1266,37 +1304,40 @@ class HelpersMixin:
 
     def _refresh_club_weekly_state(self, group_id: str) -> Dict:
         wk = datetime.now().strftime("%Y-W%W"); st = self._get_group_meta(group_id, "_club_weekly_state", {"week": wk, "last_rank": []})
+        if not isinstance(st.get("last_rank"), list): st["last_rank"] = []
         if st.get("week") == wk: return st
-        clubs = self._get_clubs(group_id); ranked = sorted(clubs.items(), key=lambda x: x[1].get("weekly_contrib", 0), reverse=True)
-        top_active = [(cid, i) for cid, i in ranked[:10] if int(i.get("weekly_contrib", 0)) > 0]
-        st["last_rank"] = [{"club_id": cid, "name": i.get("name", cid), "weekly_contrib": int(i.get("weekly_contrib", 0))} for cid, i in top_active]
+        clubs = self._get_clubs(group_id)
+        ranked = sorted(((cid, i) for cid, i in clubs.items() if isinstance(i, dict)), key=lambda x: _nonneg_int(x[1].get("weekly_contrib", 0)), reverse=True)
+        top_active = [(cid, i) for cid, i in ranked[:10] if _nonneg_int(i.get("weekly_contrib", 0)) > 0]
+        st["last_rank"] = [{"club_id": cid, "name": i.get("name", cid), "weekly_contrib": _nonneg_int(i.get("weekly_contrib", 0))} for cid, i in top_active]
         st["week"] = wk
         for rank_idx, (cid, info) in enumerate(top_active[:3]):
             div = _CLUB_WEEKLY_DIVIDENDS[rank_idx]; cname = info.get("name", cid)
-            for muid, m in info.get("members", {}).items():
-                if int(m.get("contrib", 0) or 0) > 0:
+            for muid, m in self._normalize_club_members(info).items():
+                if _nonneg_int(m.get("contrib", 0)) > 0:
                     mu = self._get_user_data(group_id, muid)
                     mu["coins"] = int(mu.get("coins", 0) or 0) + div
                     self._save_user_data(group_id, muid, mu)
                     self._pending_notifications.setdefault(self._notification_key(muid), []).append(f"🏆 上周社团周榜第 {rank_idx + 1} 名【{cname}】分红到账 +{div} 金币！")
         for info in clubs.values():
             info["weekly_contrib"] = 0
-            for muid, m in info.get("members", {}).items():
+            for muid, m in self._normalize_club_members(info).items():
                 m["contrib"] = 0; mu = self._get_user_data(group_id, muid); mu["club_contrib"] = 0; self._save_user_data(group_id, muid, mu)
         self._mark_dirty(); return st
 
     def _get_pet_contest_history(self, group_id: str) -> List[Dict]:
         h = self._get_group_meta(group_id, "_pet_contest_history", [])
-        if not isinstance(h, list): h = self.pet_data.setdefault(group_id, {})["_pet_contest_history"] = []
+        if any(not isinstance(it, dict) for it in h):
+            h[:] = [it for it in h if isinstance(it, dict)]
         return h
 
     def _update_club_contrib(self, group_id: str, user_id: str, delta: int):
         if delta <= 0: return
         self._refresh_club_weekly_state(group_id); u = self._get_user_data(group_id, user_id)
-        if not (info := self._get_clubs(group_id).get(u.get("club_id", ""))): return
-        info["weekly_contrib"] = int(info.get("weekly_contrib", 0)) + delta
-        mi = info.setdefault("members", {}).setdefault(user_id, {"role": u.get("club_role", "成员"), "contrib": 0})
-        mi["contrib"] = int(mi.get("contrib", 0)) + delta; u["club_contrib"] = int(u.get("club_contrib", 0)) + delta
+        if not isinstance((info := self._get_clubs(group_id).get(u.get("club_id", ""))), dict): return
+        info["weekly_contrib"] = _nonneg_int(info.get("weekly_contrib", 0)) + delta
+        mi = self._normalize_club_members(info).setdefault(user_id, {"role": u.get("club_role", "成员"), "contrib": 0})
+        mi["contrib"] = _nonneg_int(mi.get("contrib", 0)) + delta; u["club_contrib"] = _nonneg_int(u.get("club_contrib", 0)) + delta
         self._save_user_data(group_id, user_id, u); self._mark_dirty()
 
     def _load_template(self, template_path: str) -> str:

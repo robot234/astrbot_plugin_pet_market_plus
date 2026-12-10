@@ -801,7 +801,7 @@ class LifeAssetsMixin:
                 self._save_user_data(gid, uid, user); self._mark_dirty()
                 yield event.plain_result(reply); return
             if sub in ("查看", "列表"):
-                ltop = weekly["last_rank"][0] if weekly.get("last_rank") else None
+                ltop = next((x for x in (weekly.get("last_rank") or []) if isinstance(x, dict)), None)
                 if user.get("club_id") and user["club_id"] in clubs:
                     info = clubs[user["club_id"]]
                     wc = int(info.get("weekly_contrib", 0) or 0)
@@ -814,12 +814,12 @@ class LifeAssetsMixin:
                         "",
                     ]
                     if ltop: lines.extend([f"🏆 上周冠军社团：{ltop.get('name', '')} ({ltop.get('weekly_contrib', 0)})", ""])
-                    ranked = sorted(info.get("members", {}).items(), key=lambda x: x[1].get("contrib", 0), reverse=True)
+                    ranked = sorted(((u, m) for u, m in self._normalize_club_members(info).items() if isinstance(m, dict)), key=lambda x: int(x[1].get("contrib", 0) or 0), reverse=True)
                     lines.extend(f"{i}. {u[-4:]} | {m.get('role', '成员')} | 贡献 {m.get('contrib', 0)}" for i, (u, m) in enumerate(ranked[:8], 1))
                     yield event.plain_result("\n".join(lines)); return
                 if not clubs: yield event.plain_result("📭 本群还没有社团。使用 /社团 创建 名称"); return
                 lines = ["🏟️【社团列表】", f"🗓️ 当前周：{weekly.get('week', '')}（周榜前3活跃成员分红：1500/800/400 金币）"] + ([f"🏆 上周冠军：{ltop.get('name', '')} | 周贡献 {ltop.get('weekly_contrib', 0)}"] if ltop else []) + [""]
-                ranked = sorted(clubs.values(), key=lambda x: x.get("weekly_contrib", 0), reverse=True)
+                ranked = sorted((v for v in clubs.values() if isinstance(v, dict)), key=lambda x: int(x.get("weekly_contrib", 0) or 0), reverse=True)
                 lines.extend(f"{i}. {v.get('name', '')} (Lv.{self._get_club_level_info(int(v.get('weekly_contrib', 0) or 0))[0]}) | 成员 {len(v.get('members', {}))} | 周贡献 {v.get('weekly_contrib', 0)}" for i, v in enumerate(ranked[:10], 1))
                 yield event.plain_result("\n".join(lines)); return
         yield event.plain_result("❌ 用法：/社团 [查看|列表|创建 名称|加入 名称]")

@@ -70,10 +70,12 @@ class CrimePoliceMixin:
 
     def _wanted_state(self, gid: str, *, prune: bool = False) -> Tuple[Dict, Dict]:
         g = self.pet_data.setdefault(gid, {})
-        w = g.setdefault("_wanted", {})
-        if prune:
-            now = int(time.time())
-            w = g["_wanted"] = {k: v for k, v in w.items() if v.get("until", 0) > now}
+        if not isinstance(g, dict): g = self.pet_data[gid] = {}
+        w = g.get("_wanted")
+        if not isinstance(w, dict): w = g["_wanted"] = {}
+        now = int(time.time())
+        if prune or any(not isinstance(v, dict) for v in w.values()):
+            w = g["_wanted"] = {k: v for k, v in w.items() if isinstance(v, dict) and (not prune or int(v.get("until", 0) or 0) > now)}
         return g, w
 
     async def rob(self, event: AstrMessageEvent):
@@ -973,7 +975,9 @@ class CrimePoliceMixin:
     async def police_crime_log(self, event: AstrMessageEvent):
         gid, uid = self._event_ctx(event)
         if (err := self._require_police(self._get_user_data(gid, uid), "查看犯罪日志", check_suppressed=False)): yield event.plain_result(err); return
-        tid, log = self._extract_target(event), self.pet_data.get(gid, {}).get("_crime_log", [])
+        tid = self._extract_target(event)
+        raw_log = (self.pet_data.get(gid) or {}).get("_crime_log", []) if isinstance(self.pet_data.get(gid), dict) else []
+        log = [e for e in raw_log if isinstance(e, dict)] if isinstance(raw_log, list) else []
         if not log: yield event.plain_result("📋 当前群暂无犯罪日志记录。"); return
         if tid:
             log = [e for e in log if e.get("user_id") == tid]

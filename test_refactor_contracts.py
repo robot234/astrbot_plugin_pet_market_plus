@@ -531,6 +531,57 @@ class TestRefactorContracts(unittest.TestCase):
             self.assertFalse(_migrate_legacy_data_dir_if_needed(new_dir))
             self.assertEqual((new_dir / "pet_data.yml").read_text(encoding="utf-8"), "updated")
 
+    def test_malformed_group_metadata_and_clubs_list_never_crash_commands(self):
+        from unittest.mock import patch
+        at_cls = sys.modules["astrbot.api.message_components"].At
+
+        async def _run():
+            with tempfile.TemporaryDirectory() as td:
+                plugin = self._make_plugin(Path(td))
+                try:
+                    gid, u1, u2 = "10099", "50001", "50002"
+                    ev = lambda uid, txt, ats=(): _FakeEvent(gid, uid, txt, ats=ats, at_cls=at_cls)
+                    d1 = plugin._get_user_data(gid, u1); d1["coins"] = 50000; plugin._save_user_data(gid, u1, d1)
+                    d2 = plugin._get_user_data(gid, u2); d2["coins"] = 10000; plugin._save_user_data(gid, u2, d2)
+
+                    # Inject dirty/legacy group containers: list entry inside _clubs, list-style members,
+                    # non-dict entries in _wanted / _pet_contest, and _crime_log / _wanted_bounty_pool in group root.
+                    g = plugin.pet_data[gid]
+                    g["_clubs"] = {
+                        "legacy_history": ["not_a_club_dict"],
+                        "club_1": {"name": "旧社团", "leader_id": u1, "weekly_contrib": 10, "members": [u1, u2]},
+                    }
+                    g["_club_weekly_state"] = {"week": "2000-W01", "last_rank": ["bad_entry"]}
+                    g["_wanted"] = {"bad": ["not_a_dict"]}
+                    g["_wanted_bounty_pool"] = 0
+                    g["_crime_log"] = [{"user_id": u1, "time": "2026-01-01", "reason": "test"}, "bad_log"]
+                    g["_pet_contest"] = {"date": "2000-01-01", "type": "选美", "entries": {"bad": ["x"]}, "votes": {}}
+
+                    # 1. Assassination succeeds across week rollover without 'list' object has no attribute 'get'
+                    with patch("pet_market.domains.crime_police.random.random", return_value=0.0):
+                        out = await _collect_outputs(plugin.assassinate(ev(u1, "/暗杀", ats=(u2,))))
+                    self.assertIn("暗杀得手", out)
+                    self.assertNotIn("legacy_history", g["_clubs"])
+                    self.assertIsInstance(g["_clubs"]["club_1"]["members"], dict)
+
+                    # 2. _get_pets_in_group excludes all _-prefixed metadata keys; /宠物市场 & /赛马 work cleanly
+                    pets_map = plugin._get_pets_in_group(gid)
+                    self.assertTrue(all(not k.startswith("_") for k in pets_map))
+                    out = await _collect_outputs(plugin.pet_list(ev(u1, "/宠物市场")))
+                    self.assertNotIn("_clubs", out)
+                    out = await _collect_outputs(plugin.casino_pet_race(ev(u1, "/赛马 100")))
+                    self.assertTrue(len(out) > 5)
+
+                    # 3. /社团 & /宠物比赛 handle sanitized legacy metadata cleanly
+                    out = await _collect_outputs(plugin.pet_club(ev(u1, "/社团")))
+                    self.assertIn("旧社团", out)
+                    out = await _collect_outputs(plugin.pet_contest(ev(u1, "/宠物比赛")))
+                    self.assertIn("宠物比赛", out)
+                finally:
+                    self._restore_main_attrs()
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

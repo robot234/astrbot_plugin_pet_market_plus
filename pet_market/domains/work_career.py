@@ -656,7 +656,7 @@ class WorkCareerMixin:
                 yield event.plain_result("❌ 你已在公司中，请先 /离开公司。")
                 return
             boss_id = target_id if (target_id and self._get_company(group_id, target_id)) else (
-                next((b for b, c in (self.company_data.get(group_id) or {}).items() if c.get("name") == company_name), None) if company_name else None
+                next((b for b, c in (self.company_data.get(group_id) or {}).items() if isinstance(c, dict) and c.get("name") == company_name), None) if company_name else None
             )
             if not boss_id:
                 yield event.plain_result("❌ 请 /加入公司 @公司老板 或 /加入公司 公司名。未找到该公司。")
@@ -755,10 +755,11 @@ class WorkCareerMixin:
             return
         self._settle_company_daily(group_id)
         groups = self.company_data.get(group_id, {})
-        if not groups:
+        valid_groups = {b: c for b, c in groups.items() if isinstance(c, dict)} if isinstance(groups, dict) else {}
+        if not valid_groups:
             yield event.plain_result("📋 本群暂无公司。可用 /创建公司 公司名 创建。")
             return
-        yield event.plain_result("\n".join(["📋 【本群公司列表】", *(f"· 【{c.get('name', '未命名')}】 Lv.{c.get('level', 1)} 老板 {b} 成员{len(c.get('members', []))}人" for b, c in groups.items()), "\n👉 /加入公司 @老板 加入某公司"]))
+        yield event.plain_result("\n".join(["📋 【本群公司列表】", *(f"· 【{c.get('name', '未命名')}】 Lv.{c.get('level', 1)} 老板 {b} 成员{len(c.get('members', []))}人" for b, c in valid_groups.items()), "\n👉 /加入公司 @老板 加入某公司"]))
 
     async def company_upgrade(self, event: AstrMessageEvent):
         """老板消耗金币升级公司（最高10级）"""
